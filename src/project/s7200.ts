@@ -172,7 +172,7 @@ export interface Symbol {
 export type Use = "bit" | "word";
 
 /** Identifiers, "quoted" symbols, addresses and typed literals in operand text. */
-const TOKEN = /[A-Za-z]+#[\w.:-]+|\d+#[\w.]+|"[^"]*"(?:\.[A-Za-z]+)?|%?[A-Za-z_]\w*(?:\.\d+|\.[A-Za-z]\w*)?/g;
+const TOKEN = /[A-Za-z]+#[\w.:-]+|#[A-Za-z_]\w*|\d+#[\w.]+|"[^"]*"(?:\.[A-Za-z]+)?|%?[A-Za-z_]\w*(?:\.\d+|\.[A-Za-z]\w*)?/g;
 const KEYWORDS = new Set(["TRUE", "FALSE", "NOT", "AND", "OR", "XOR", "MOD"]);
 
 export const SYMBOL_NAME = /^[A-Za-z_][\w]*$/;
@@ -190,6 +190,8 @@ export class Resolver {
   readonly counters = new Map<number, CounterKind>();
   /** Operand text → hidden name, for showing live values (bit use). */
   readonly aliases = new Map<string, string>();
+  /** Local variables (TEMP) of the block being rewritten: lower-case name → name. */
+  locals = new Map<string, string>();
 
   constructor(
     symbols: Symbol[],
@@ -217,6 +219,11 @@ export class Resolver {
 
   /** Name for one token, or an error message. */
   token(text: string, use: Use): { name: string } | { error: string } | null {
+    // #Temp: a local variable from the block's interface.
+    if (text.startsWith("#")) {
+      const local = this.locals.get(text.slice(1).toLowerCase());
+      return local ? { name: local } : { error: `'${text}' is not in the interface of this block` };
+    }
     if (text.includes("#") || KEYWORDS.has(text.toUpperCase())) return null;
     // T37.ET, C0.CV, Delay.Q: a member of a timer or counter.
     const member = /^(.+)\.(ET|CV|Q)$/i.exec(text);
@@ -226,6 +233,7 @@ export class Resolver {
     let addressText = quoted ? undefined : (normalizeAddress(bare) ?? undefined);
     if (!addressText) {
       addressText = this.symbolAddress(bare);
+      if (!addressText && !quoted && this.locals.has(bare.toLowerCase())) return { name: this.locals.get(bare.toLowerCase())! };
       if (!addressText) {
         if (/^\d/.test(bare)) return null;
         return { error: `'${bare}' is neither an address nor a symbol: add it to the symbol table` };

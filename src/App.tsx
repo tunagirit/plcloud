@@ -48,6 +48,8 @@ import { type InsertItem, LANGUAGE_SHORT, Navigator, type View } from "./project
 import { DataBlockTable, StatusChart, SymbolTable } from "./project/Tables";
 import { Simulator } from "./project/Simulator";
 import { CpuSelect, CpuSummary, NewProjectDialog, ShortcutsDialog } from "./project/Dialogs";
+import { InterfacePane } from "./project/InterfacePane";
+import { Icon } from "./shell/icons";
 import { channels, hiddenName, normalizeAddress, parseAddress, resolutionText, timerResolution } from "./project/s7200";
 import { useProject } from "./project/useProject";
 import { type Menu, MenuBar } from "./shell/MenuBar";
@@ -130,9 +132,12 @@ interface Layout {
   bottom: number;
   showTree: boolean;
   showBottom: boolean;
+  /** Height of the block interface above the editor. */
+  iface: number;
+  showInterface: boolean;
 }
 
-const DEFAULT_LAYOUT: Layout = { tree: 270, bottom: 150, showTree: true, showBottom: true };
+const DEFAULT_LAYOUT: Layout = { tree: 270, bottom: 150, showTree: true, showBottom: true, iface: 118, showInterface: true };
 
 function initialLayout(): Layout {
   try {
@@ -448,10 +453,26 @@ export function App() {
     [compiled.resolver, project.symbols],
   );
 
+  const locals = block?.program.variables;
   const operands = useMemo(
-    () => [...project.symbols.map((x) => x.name.trim()).filter(Boolean), "SM0.0", "SM0.1", "SM0.5"],
-    [project.symbols],
+    () => [
+      ...(locals ?? []).map((v) => v.name.trim().replace(/^#/, "")).filter(Boolean).map((n) => `#${n}`),
+      ...project.symbols.map((x) => x.name.trim()).filter(Boolean),
+      "SM0.0",
+      "SM0.1",
+      "SM0.5",
+    ],
+    [project.symbols, locals],
   );
+  /** Problems of the open block's interface rows. */
+  const interfaceProblems = useMemo(() => {
+    const map = new Map<number, string[]>();
+    for (const p of allProblems) {
+      const at = p.at.kind === "block" && p.at.block === block?.id ? p.at.at : undefined;
+      if (at?.kind === "variable") map.set(at.index, [...(map.get(at.index) ?? []), p.message]);
+    }
+    return map;
+  }, [allProblems, block?.id]);
 
   const problemCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -653,14 +674,14 @@ export function App() {
   // ─── Panels ─────────────────────────────────────────────────────────────
 
   const resizeBase = useRef<number | null>(null);
-  const resize = (key: "tree" | "bottom", delta: number, done: boolean) => {
+  const resize = (key: "tree" | "bottom" | "iface", delta: number, done: boolean) => {
     if (resizeBase.current === null) resizeBase.current = layout[key];
     const base = resizeBase.current;
-    const value = key === "tree" ? clamp(base + delta, 160, 520) : clamp(base - delta, 70, 520);
+    const value = key === "tree" ? clamp(base + delta, 160, 520) : key === "iface" ? clamp(base + delta, 60, 420) : clamp(base - delta, 70, 520);
     setLayout((l) => ({ ...l, [key]: value }));
     if (done) resizeBase.current = null;
   };
-  const toggle = (key: "showTree" | "showBottom") => setLayout((l) => ({ ...l, [key]: !l[key] }));
+  const toggle = (key: "showTree" | "showBottom" | "showInterface") => setLayout((l) => ({ ...l, [key]: !l[key] }));
   /** The built-in simulator panel: only with the simulator of the desktop app. */
   const panelShown = showSim && target === "app";
   const columns = [layout.showTree ? `${layout.tree}px 5px` : "", "minmax(0, 1fr)", panelShown ? "auto" : ""].filter(Boolean).join(" ");
@@ -730,6 +751,7 @@ export function App() {
         { label: s.systemBlock, action: () => open("system") },
         "separator",
         { label: s.navigator, checked: layout.showTree, action: () => toggle("showTree") },
+        { label: s.interfacePane, checked: layout.showInterface, action: () => toggle("showInterface") },
         { label: s.outputWindow, checked: layout.showBottom, action: () => toggle("showBottom") },
         { label: s.simulator, checked: target === "app" ? showSim : false, action: showSimulator },
         "separator",
@@ -807,10 +829,10 @@ export function App() {
 
         <nav className="toolbar">
           <button className="icon" onClick={() => setCreating(true)} title={s.newMenu} aria-label={s.newMenu}>
-            🗋
+            <Icon name="new" />
           </button>
           <button className="icon" onClick={openAny} title={`${s.open} (${shortcut("O")})`} aria-label={s.open}>
-            📂
+            <Icon name="open" />
           </button>
           <input
             ref={fileInput}
@@ -824,38 +846,52 @@ export function App() {
             }}
           />
           <button className="icon" onClick={saveFile} title={`${s.save} (${shortcut("S")})`} aria-label={s.save}>
-            💾
+            <Icon name="save" />
           </button>
           <span className="sep" />
           <button className="icon" disabled={!block || !ps.canUndo(block.id)} onClick={() => block && ps.undo(block.id)} title={`${s.undo} (${shortcut("Z")})`} aria-label={s.undo}>
-            ↶
+            <Icon name="undo" />
           </button>
           <button className="icon" disabled={!block || !ps.canRedo(block.id)} onClick={() => block && ps.redo(block.id)} title={`${s.redo} (${shortcut("Y")})`} aria-label={s.redo}>
-            ↷
+            <Icon name="redo" />
           </button>
           <span className="sep" />
-          <button className="primary" onClick={() => void download()} title={s.downloadHint}>
-            ⬇ {s.downloadTo}
+          <button className="primary" onClick={() => void download()} title={`${s.downloadHint} (${shortcut("L")})`}>
+            <Icon name="download" />
+            <span className="tb-text">{s.downloadTo}</span>
           </button>
           <button className="run" disabled={!connected || !loaded || running} onClick={() => void start()} title={s.start}>
-            ▶ {s.run}
+            <Icon name="run" />
+            <span className="tb-text">{s.run}</span>
           </button>
           <button className="stop" disabled={!running} onClick={() => void stop()} title={s.stop}>
-            ■ {s.stopPlc}
+            <Icon name="stop" />
+            <span className="tb-text">{s.stopPlc}</span>
           </button>
           <span className="sep" />
-          <button className={programStatus ? "toggle on" : "toggle"} aria-pressed={programStatus} onClick={() => setProgramStatus((x) => !x)} title={s.programStatusHint}>
-            👁 {s.programStatus}
+          <button
+            className={programStatus ? "toggle on" : "toggle"}
+            aria-pressed={programStatus}
+            onClick={() => setProgramStatus((x) => !x)}
+            title={`${s.programStatusHint} (${shortcut("F7")})`}
+          >
+            <Icon name="status" />
+            <span className="tb-text">{s.programStatus}</span>
           </button>
           {target === "app" ? (
             <button className={showSim ? "toggle on" : "toggle"} aria-pressed={showSim} onClick={showSimulator} title={s.simulatorHint}>
-              🖥 {s.simulator}
+              <Icon name="sim" />
+              <span className="tb-text">{s.simulator}</span>
             </button>
           ) : target === "window" ? (
             <button className={connected ? "toggle on" : "toggle"} onClick={showSimulator} title={s.simWindowHint}>
-              🧪 PLCloudSim
+              <Icon name="sim" />
+              <span className="tb-text">PLCloudSim</span>
             </button>
           ) : null}
+          <button className="icon" onClick={() => setShowKeys(true)} title={`${s.keyboardShortcuts} (F1)`} aria-label={s.keyboardShortcuts}>
+            <Icon name="help" />
+          </button>
           <span className="sep" />
           {connected ? (
             <span className={`state ${plcState.toLowerCase()}`} title={fault ?? server}>
@@ -909,6 +945,19 @@ export function App() {
                 })}
               </div>
               {view === null && <p className="empty editor-empty">{s.noOpenBlock}</p>}
+              {block && layout.showInterface && (
+                <>
+                  <div className="if-wrap" style={{ height: layout.iface }}>
+                    <InterfacePane
+                      s={s}
+                      variables={block.program.variables}
+                      problems={interfaceProblems}
+                      onChange={(variables) => ps.setProgram(block.id, { ...block.program, variables }, "interface")}
+                    />
+                  </div>
+                  <Splitter direction="horizontal" label={s.resizePanel} onResize={(d, done) => resize("iface", d, done)} />
+                </>
+              )}
               {view === "symbols" && (
                 <SymbolTable s={s} symbols={project.symbols} problems={rowProblems("symbol")} onChange={(symbols) => ps.update((p) => ({ ...p, symbols }))} />
               )}

@@ -50,6 +50,10 @@ Words (`VW`, `MW`) are INT, double words (`VD`, `MD`) DINT, bytes BYTE.
 
 Give addresses a name: `Start` = `I0.0`, `Motor` = `Q0.0`, `Delay` = `T37`. In the program you can then write `Start` instead of `I0.0`. PLCloud reports a symbol that looks like an address, a symbol used twice and an address the CPU does not have.
 
+## Block interface (TEMP)
+
+Above the editor of every block is its **interface**, as in the classic editors: a small tree *Interface → TEMP* and a table of the block's temporary local variables (name, data type, comment). Types: BOOL, BYTE, WORD, INT, DWORD, DINT, REAL. Use a local in the program as `#Name` (or just `Name`); it lives only inside that block and starts from zero in every scan. Hide or show the pane with *View → Block interface*; drag its lower edge to resize it.
+
 ## Timers and counters
 
 The timer number sets the type and the resolution, as on the S7-200:

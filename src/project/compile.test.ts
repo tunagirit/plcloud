@@ -219,3 +219,61 @@ describe("compiling S7-200 projects", () => {
     expect(again.blocks.map((b) => [b.kind, b.number])).toEqual([["main", 1], ["sbr", 0], ["sbr", 1]]);
   });
 });
+
+describe("local variables (TEMP)", () => {
+  it("compiles #names and plain names of the interface", async () => {
+    const { newProject } = await import("./model");
+    const p = newProject("Locals", "224 DC/DC/DC", "ladder");
+    const main = p.blocks[0];
+    if (main.language !== "ladder") throw new Error("ladder expected");
+    main.program.variables = [
+      { name: "Both", type: "BOOL", initial: "", comment: "", section: "temp" },
+      { name: "", type: "", initial: "", comment: "" },
+    ];
+    main.program.networks = [
+      {
+        id: "a",
+        title: "",
+        comment: "",
+        elements: [
+          { kind: "contact", id: "c1", type: "no", operand: "I0.0" },
+          { kind: "contact", id: "c2", type: "no", operand: "I0.1" },
+          { kind: "coil", id: "q1", type: "out", operand: "#Both" },
+        ],
+      },
+      {
+        id: "b",
+        title: "",
+        comment: "",
+        elements: [
+          { kind: "contact", id: "c3", type: "no", operand: "Both" },
+          { kind: "coil", id: "q2", type: "out", operand: "Q0.0" },
+        ],
+      },
+    ];
+    const r = run(p);
+    expect(r.compiled.source).toMatch(/VAR_TEMP\s+Both : BOOL;/);
+    r.set("I0.0", true);
+    r.set("I0.1", true);
+    r.scan();
+    expect(r.bool("Q0.0")).toBe(true);
+  });
+
+  it("reports unknown locals and bad declarations", async () => {
+    const { newProject } = await import("./model");
+    const p = newProject("Locals", "224 DC/DC/DC", "ladder");
+    const main = p.blocks[0];
+    if (main.language !== "ladder") throw new Error("ladder expected");
+    main.program.variables = [
+      { name: "Q0.0", type: "BOOL", initial: "", comment: "" },
+      { name: "X", type: "TIME", initial: "", comment: "" },
+    ];
+    main.program.networks = [
+      { id: "a", title: "", comment: "", elements: [{ kind: "contact", id: "c1", type: "no", operand: "#Nope" }, { kind: "coil", id: "q", type: "out", operand: "Q0.0" }] },
+    ];
+    const messages = compileProject(p).problems.map((x) => x.message);
+    expect(messages).toContain("'Q0.0' looks like an address; choose another name");
+    expect(messages.some((m) => m.startsWith("'TIME' is not a data type here"))).toBe(true);
+    expect(messages).toContain("'#Nope' is not in the interface of this block");
+  });
+});

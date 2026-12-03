@@ -2815,7 +2815,7 @@ button.bool.on {
   display: block;
   width: 100%;
   min-height: 30px;
-  margin: 4px 0 8px;
+  margin: 4px 0 18px;
   padding: 4px 6px !important;
   background: var(--comment-box) !important;
   border: 1px solid color-mix(in srgb, var(--comment-box) 70%, #000) !important;
@@ -3001,4 +3001,572 @@ kbd {
   border-radius: 4px;
   background: var(--surface-2);
   font: 12px ui-monospace, Consolas, monospace;
+}
+
+/* ═══ Classic desktop look (whole app) ═══════════════════════════════════════
+   Grey 3D faces, square corners, Tahoma, a navy selection: the look of the
+   classic engineering tools. Always light. */
+
+:root,
+:root:not([data-theme="light"]) {
+  --win-face: #d4d0c8;
+  --win-light: #ffffff;
+  --win-shadow: #808080;
+  --win-dark: #404040;
+  --win-select: #0a246a;
+  --win-select-text: #ffffff;
+  --win-window: #ffffff;
+  --bg: var(--win-face);
+  --surface: var(--win-face);
+  --surface-2: #e4e1db;
+  --border: var(--win-shadow);
+  --text: #000000;
+  --muted: #555555;
+  --accent: var(--win-select);
+  --accent-text: #ffffff;
+  --selection: rgba(10, 36, 106, 0.16);
+  --paper: #ffffff;
+  --comment-box: #c0c0c0;
+  --comment-text: #000;
+  --classic-line: #000;
+  --wire: #000;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root,
+  :root:not([data-theme="light"]) {
+    --bg: var(--win-face);
+    --surface: var(--win-face);
+    --surface-2: #e4e1db;
+    --border: var(--win-shadow);
+    --text: #000000;
+    --muted: #555555;
+    --accent: var(--win-select);
+    --paper: #ffffff;
+    --comment-box: #c0c0c0;
+    --comment-text: #000;
+    --classic-line: #000;
+    --wire: #000;
+    --syntax-local: #000080;
+    color-scheme: light;
+  }
+}
+
+body,
+.app {
+  font: 12px/1.35 Tahoma, "Segoe UI", Verdana, system-ui, sans-serif;
+  background: var(--win-face);
+  color: #000;
+}
+
+/* Buttons: raised 3D, pressed when active. */
+button,
+select {
+  border-radius: 0;
+  background: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-light) var(--win-dark) var(--win-dark) var(--win-light);
+  box-shadow: inset -1px -1px var(--win-shadow), inset 1px 1px #e9e7e3;
+  padding: 2px 8px;
+  color: #000;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--win-light) var(--win-dark) var(--win-dark) var(--win-light);
+}
+
+button:active:not(:disabled),
+button.toggle.on,
+button[aria-pressed="true"] {
+  border-color: var(--win-dark) var(--win-light) var(--win-light) var(--win-dark);
+  box-shadow: inset 1px 1px var(--win-shadow);
+  background: #e4e1db;
+}
+
+button:disabled {
+  color: var(--win-shadow);
+  text-shadow: 1px 1px #fff;
+  opacity: 1;
+}
+
+button.primary,
+button.run:not(:disabled),
+button.stop:not(:disabled) {
+  background: var(--win-face);
+  color: #000;
+  border-color: var(--win-light) var(--win-dark) var(--win-dark) var(--win-light);
+}
+
+input,
+textarea {
+  border-radius: 0 !important;
+}
+
+.grid-table input,
+.dialog input,
+.table-view input,
+.tree-project-name,
+.interface-pane input {
+  background: #fff;
+  border: 1px solid;
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+  box-shadow: inset 1px 1px var(--win-dark);
+}
+
+/* Menu bar */
+.menubar {
+  background: var(--win-face);
+  border-bottom: 1px solid var(--win-shadow);
+  box-shadow: 0 1px var(--win-light);
+  min-height: 22px;
+  padding: 0 2px;
+}
+
+.menubar .brand,
+.menubar .tagline {
+  font-size: 12px;
+}
+
+.menu-title {
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 1px 7px !important;
+}
+
+.menu-title:hover,
+.menu-title.open {
+  border-color: var(--win-light) var(--win-shadow) var(--win-shadow) var(--win-light) !important;
+}
+
+.menu-title.open {
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow) !important;
+}
+
+.menu-popup {
+  background: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-light) var(--win-dark) var(--win-dark) var(--win-light);
+  box-shadow: inset -1px -1px var(--win-shadow), 2px 2px 0 rgba(0, 0, 0, 0.25);
+  border-radius: 0;
+  padding: 2px;
+}
+
+.menu-popup button {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent;
+}
+
+.menu-popup button:hover:not(:disabled),
+.menu-popup button:focus-visible {
+  background: var(--win-select);
+  color: #fff;
+}
+
+.menu-popup .menu-shortcut {
+  color: inherit;
+}
+
+.menu-sep {
+  border-top: 1px solid var(--win-shadow);
+  border-bottom: 1px solid var(--win-light);
+}
+
+/* Toolbar: flat icon buttons that rise on hover. */
+.toolbar {
+  background: var(--win-face);
+  border-bottom: 1px solid var(--win-shadow);
+  box-shadow: inset 0 1px var(--win-light), 0 1px var(--win-light);
+  padding: 2px 4px;
+  gap: 1px;
+  min-height: 30px;
+}
+
+.toolbar button {
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+  padding: 2px 4px;
+  min-width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar button:hover:not(:disabled) {
+  border-color: var(--win-light) var(--win-shadow) var(--win-shadow) var(--win-light);
+}
+
+.toolbar button:active:not(:disabled),
+.toolbar button.toggle.on {
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+  background: #e4e1db;
+}
+
+.toolbar button:disabled .tb-icon {
+  filter: grayscale(1) opacity(0.45);
+}
+
+.toolbar .sep {
+  width: 2px;
+  height: 22px;
+  margin: 0 4px;
+  border-left: 1px solid var(--win-shadow);
+  border-right: 1px solid var(--win-light);
+  background: none;
+}
+
+.tb-text {
+  font-size: 11px;
+}
+
+.toolbar .state {
+  border-radius: 0;
+  font-size: 11px;
+  padding: 1px 6px;
+  border: 1px solid;
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+}
+
+/* Left tree: white field, +/− boxes, navy selection. */
+.navigator,
+.project-tree {
+  background: var(--win-window);
+  border: 1px solid;
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+  box-shadow: inset 1px 1px var(--win-dark);
+  margin: 2px;
+  font-size: 12px;
+}
+
+.navigator .tree-item {
+  border-radius: 0;
+  border: 1px dotted transparent;
+  box-shadow: none;
+  background: transparent;
+  padding-top: 1px;
+  padding-bottom: 1px;
+  min-height: 19px;
+  height: auto;
+}
+
+.navigator .tree-item:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  text-decoration: underline;
+}
+
+.navigator .tree-item.selected {
+  background: var(--win-select);
+  color: #fff;
+}
+
+.navigator .tree-item.selected .tree-meta,
+.navigator .tree-item.selected .muted {
+  color: #dde;
+}
+
+.navigator .tree-caret {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--win-shadow);
+  background: #fff;
+  color: #000;
+  font: 9px/7px Tahoma, sans-serif;
+  text-align: center;
+  display: inline-block;
+  margin-right: 4px;
+}
+
+.navigator .tree-name {
+  font-weight: 400;
+}
+
+.navigator .instr-title {
+  font: 12px Tahoma, "Segoe UI", sans-serif;
+  font-weight: 400;
+}
+
+.navigator .tree-badge {
+  border-radius: 0;
+}
+
+/* Editor tabs: window tabs on a grey face. */
+.editor-pane {
+  background: var(--win-face);
+  border-right: none;
+}
+
+.editor-tabs {
+  background: var(--win-face);
+  border-bottom: 1px solid var(--win-light);
+  padding: 2px 2px 0;
+}
+
+.editor-tab {
+  border: 1px solid;
+  border-color: var(--win-light) var(--win-dark) transparent var(--win-light);
+  border-radius: 0;
+  background: var(--win-face);
+  margin-right: 1px;
+}
+
+.editor-tab.active {
+  background: var(--win-face);
+  border-bottom-color: var(--win-face);
+  margin-bottom: -1px;
+  font-weight: 700;
+}
+
+.editor-tab button {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+/* Ladder editor inside a sunken white field; its toolbar joins the main one. */
+.ladder .ld-toolbar {
+  background: var(--win-face);
+  border-bottom: 1px solid var(--win-shadow);
+  padding: 2px 4px;
+  gap: 1px;
+}
+
+.ladder .ld-toolbar button,
+.ladder .ld-toolbar select {
+  height: 26px;
+}
+
+.ladder .ld-toolbar button {
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+  padding: 0 3px;
+}
+
+.ladder .ld-toolbar button:hover:not(:disabled) {
+  border-color: var(--win-light) var(--win-shadow) var(--win-shadow) var(--win-light);
+}
+
+.ladder .ld-toolbar .ld-tool svg {
+  transform: scale(0.85);
+}
+
+.ladder .ld-toolbar .sep {
+  width: 2px;
+  height: 22px;
+  border-left: 1px solid var(--win-shadow);
+  border-right: 1px solid var(--win-light);
+  background: none;
+}
+
+.ladder .ld-scroll {
+  background: #fff;
+  border: 1px solid;
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+  box-shadow: inset 1px 1px var(--win-dark);
+  margin: 2px;
+}
+
+/* Block interface pane */
+.if-wrap {
+  min-height: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.interface-pane {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(150px, 30%) 1fr;
+  gap: 2px;
+  padding: 2px;
+  background: var(--win-face);
+}
+
+.if-tree,
+.if-contents {
+  background: #fff;
+  border: 1px solid;
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+  box-shadow: inset 1px 1px var(--win-dark);
+  overflow: auto;
+  min-height: 0;
+}
+
+.if-tree {
+  padding: 3px 4px;
+}
+
+.if-node-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+
+.if-child {
+  padding-left: 16px;
+}
+
+.if-expander {
+  width: 11px;
+  height: 11px;
+  padding: 0 !important;
+  font: 10px/8px Tahoma, sans-serif;
+  border: 1px solid var(--win-shadow) !important;
+  box-shadow: none !important;
+  background: #fff !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.if-expander.static {
+  border-color: transparent !important;
+}
+
+.if-node {
+  border: 1px dotted transparent !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 3px !important;
+  height: 17px;
+}
+
+.if-node.selected {
+  background: var(--win-select) !important;
+  color: #fff;
+}
+
+.if-icon {
+  color: #1d3f91;
+}
+
+.if-node.selected .if-icon {
+  color: #fff;
+}
+
+.if-caption {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 1px 6px;
+  background: var(--win-face);
+  border-bottom: 1px solid var(--win-shadow);
+  font-family: ui-monospace, "Courier New", Consolas, monospace;
+}
+
+.if-contents .grid-table {
+  margin: 0;
+  width: 100%;
+}
+
+.if-contents .grid-table th {
+  text-align: left;
+  font-weight: 400;
+  background: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-light) var(--win-dark) var(--win-dark) var(--win-light);
+  padding: 1px 6px;
+}
+
+.if-contents .grid-table td {
+  padding: 0 2px;
+}
+
+.if-contents .grid-table input {
+  width: 100%;
+  border: none;
+  box-shadow: none;
+  padding: 1px 4px;
+  font-family: ui-monospace, "Courier New", Consolas, monospace;
+}
+
+.if-sections tr {
+  cursor: pointer;
+}
+
+/* Tables, bottom panel, status bar, dialogs */
+.grid-table th {
+  background: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-light) var(--win-dark) var(--win-dark) var(--win-light);
+  font-weight: 400;
+}
+
+.table-view {
+  background: #fff;
+  border: 1px solid;
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+  margin: 2px;
+}
+
+.bottom,
+.panel {
+  background: var(--win-face);
+}
+
+.bottom-body {
+  background: #fff;
+  border: 1px solid;
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+  margin: 0 2px 2px;
+}
+
+.statusbar {
+  background: var(--win-face);
+  border-top: 1px solid var(--win-light);
+  font-size: 11px;
+  gap: 2px;
+  padding: 1px 2px;
+}
+
+.statusbar > span,
+.statusbar > button {
+  border: 1px solid;
+  border-color: var(--win-shadow) var(--win-light) var(--win-light) var(--win-shadow);
+  box-shadow: none;
+  background: transparent;
+  padding: 0 6px;
+  border-radius: 0;
+}
+
+.statusbar .status-dot,
+.statusbar .status-grow {
+  border: none;
+}
+
+.splitter {
+  background: var(--win-face);
+}
+
+.dialog {
+  border-radius: 0;
+  background: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-light) var(--win-dark) var(--win-dark) var(--win-light);
+  box-shadow: inset -1px -1px var(--win-shadow), 3px 3px 0 rgba(0, 0, 0, 0.3);
+}
+
+.dialog-title {
+  background: linear-gradient(90deg, #0a246a, #a6caf0);
+  color: #fff;
+  font-weight: 700;
+  padding: 3px 4px 3px 6px;
+}
+
+.dialog-title button {
+  width: 18px;
+  height: 16px;
+  padding: 0 !important;
+  font: 700 11px/1 Tahoma, sans-serif;
+}
+
+kbd {
+  border-radius: 0;
+  background: #fff;
 }

@@ -109,6 +109,13 @@ const en = {
   instance: "Instance",
   ladderHint: "Keyboard: F2 normally open contact, F3 normally closed contact, F7 coil, F8 open branch, F9 close branch, Ctrl+R new network. Arrow keys move the cursor, Shift+←/→ selects more, Enter or typing edits the operand, Del deletes, Ctrl+C/X/V copies. With the mouse: click a wire, then an element above, or drag elements onto a wire.",
   openBranch: "Open branch: a parallel branch around the cursor",
+  interfaceTitle: "Interface",
+  environment: "Environment",
+  contentsOf: (path: string) => `Contents of: '${path}'`,
+  collapse: "Collapse",
+  expand: "Expand",
+  dataType: "Data type",
+  interfacePane: "Block interface",
   keyboardShortcuts: "Keyboard shortcuts",
   shortcutGroups: [
     {
@@ -446,6 +453,13 @@ const tr: typeof en = {
   instance: "Instance",
   ladderHint: "Klavye: F2 normalde açık kontak, F3 normalde kapalı kontak, F7 bobin, F8 dal aç, F9 dalı kapat, Ctrl+R yeni network. Ok tuşları imleci taşır, Shift+←/→ daha fazlasını seçer, Enter ya da yazmaya başlamak operandı düzenler, Del siler, Ctrl+C/X/V kopyalar. Fareyle: bir tele tıklayın, sonra yukarıdan bir eleman seçin ya da elemanları bir telin üzerine sürükleyin.",
   openBranch: "Dal aç: imlecin etrafına paralel bir dal",
+  interfaceTitle: "Interface",
+  environment: "Ortam",
+  contentsOf: (path: string) => `İçerik: '${path}'`,
+  collapse: "Daralt",
+  expand: "Genişlet",
+  dataType: "Veri tipi",
+  interfacePane: "Blok arayüzü",
   keyboardShortcuts: "Klavye kısayolları",
   shortcutGroups: [
     {

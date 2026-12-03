@@ -59,7 +59,7 @@ export function Navigator({
   const folder = (key: string, icon: ReactNode, label: ReactNode, depth: number, children: ReactNode) => (
     <li key={key}>
       <button className="tree-item tree-folder" style={{ paddingLeft: 4 + depth * 14 }} aria-expanded={!closed.has(key)} onClick={() => toggle(key)}>
-        <span className="tree-caret">{closed.has(key) ? "▸" : "▾"}</span>
+        <span className="tree-caret" aria-hidden>{closed.has(key) ? "+" : "−"}</span>
         <span className="tree-icon">{icon}</span>
         <span className="tree-name">{label}</span>
       </button>

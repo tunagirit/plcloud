@@ -7,7 +7,7 @@ import type { TagValue } from "../sim/types";
 import type { ChartFormat, ChartRow, DataLine } from "./model";
 import { normalizeAddress, type Symbol } from "./s7200";
 
-function Grid<T>({
+export function Grid<T>({
   rows,
   empty,
   columns,

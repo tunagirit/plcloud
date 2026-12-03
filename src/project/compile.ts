@@ -8,7 +8,7 @@
 // subroutine is called through a function `SBR_0()`. The program that runs,
 // `_ldOB1`, updates the special memory bits and then calls MAIN.
 
-import { type Compiled, type Location, type Problem, sanitizeComment } from "../graphical/codegen";
+import { type Compiled, GENERATED_PREFIX, type Location, type Problem, type Variable, sanitizeComment } from "../graphical/codegen";
 import type { BlockInterface, CompileContext } from "../graphical/library";
 import { compileFbd } from "../fbd/compile";
 import { type FbdBlock, type FbdProgram, fbdDef, walkNetwork } from "../fbd/model";
@@ -118,8 +118,13 @@ export function compileProject(project: Project): CompiledProject {
 
   // Timers and counters first (a reset coil may come before its box), then all operands.
   for (const b of project.blocks) collectTimers(b, resolver);
-  const rewritten = project.blocks.map((b) => {
+  const temps = project.blocks.map((b) => {
     const add = (at: Location, message: string) => problems.push({ at: { kind: "block", block: b.id, at }, message });
+    return localVariables(b, add);
+  });
+  const rewritten = project.blocks.map((b, i) => {
+    const add = (at: Location, message: string) => problems.push({ at: { kind: "block", block: b.id, at }, message });
+    resolver.locals = new Map(temps[i].map((v) => [v.name.toLowerCase(), v.name]));
     return b.language === "ladder" ? rewriteLadder(b.program, resolver, library, add) : rewriteFbd(b.program, resolver, library, add);
   });
 
@@ -190,7 +195,7 @@ export function compileProject(project: Project): CompiledProject {
   const failed = new Set<string>();
   for (const p of problems) if (p.at.kind === "block") failed.add(p.at.block);
   const blocks: CompiledBlock[] = project.blocks.map((b, i) => {
-    const program = { ...rewritten[i], name: typeOf(b), kind: "function_block" as const, variables: [] };
+    const program = { ...rewritten[i], name: typeOf(b), kind: "function_block" as const, variables: temps[i] };
     const compiled = b.language === "ladder" ? compileLadder(program as LadderProgram, context) : compileFbd(program as FbdProgram, context);
     for (const p of compiled.problems) problems.push({ at: { kind: "block", block: b.id, at: p.at }, message: p.message });
     if (compiled.problems.length > 0) failed.add(b.id);
@@ -208,6 +213,33 @@ export function compileProject(project: Project): CompiledProject {
 }
 
 type AddProblem = (at: Location, message: string) => void;
+
+/** Data types of local variables (TEMP), as in the S7-200. */
+export const LOCAL_TYPES = ["BOOL", "BYTE", "WORD", "INT", "DWORD", "DINT", "REAL"];
+
+/**
+ * The block's TEMP variables that can be compiled; the others get a problem.
+ * The index of a variable is kept (problems point at its row), so the result
+ * holds every row with a usable name.
+ */
+function localVariables(b: ProjectBlock, add: AddProblem): Variable[] {
+  const seen = new Set<string>();
+  const out: Variable[] = [];
+  b.program.variables.forEach((v, index) => {
+    const at: Location = { kind: "variable", index };
+    const name = v.name.trim().replace(/^#/, "");
+    if (!name && !v.comment.trim()) return;
+    if (name && normalizeAddress(name)) return add(at, `'${name}' looks like an address; choose another name`);
+    if (!SYMBOL_NAME.test(name)) return add(at, name ? `'${name}' is not a valid name` : "name missing");
+    if (name.toLowerCase().startsWith(GENERATED_PREFIX)) return add(at, `names starting with ${GENERATED_PREFIX} are reserved`);
+    if (seen.has(name.toLowerCase())) return add(at, `'${name}' is declared twice`);
+    seen.add(name.toLowerCase());
+    const type = v.type.trim().toUpperCase();
+    if (!LOCAL_TYPES.includes(type)) return add(at, `'${v.type.trim()}' is not a data type here: use ${LOCAL_TYPES.join(", ")}`);
+    out.push({ name, type, initial: "", comment: v.comment, section: "temp" });
+  });
+  return out;
+}
 
 /** Records the timers and counters the boxes of a block run (problems come in the rewrite). */
 function collectTimers(b: ProjectBlock, r: Resolver) {
