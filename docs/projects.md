@@ -27,7 +27,7 @@ Instructions                bit logic, compare, counters, math, move, timers, ca
 | CPU 224XP | 14 (I0.0 – I1.5) | 10 (Q0.0 – Q1.1) | 2 AI (AIW0, AIW2), 1 AQ (AQW0) |
 | CPU 226 | 24 (I0.0 – I2.7) | 16 (Q0.0 – Q1.7) | – |
 
-Each comes as DC/DC/DC or AC/DC/RLY. Change the CPU in the *System block* or under *PLC → Type*. The simulator always shows the inputs and outputs of the chosen CPU. Analog values range from 0 to 32000.
+Each comes as DC/DC/DC or AC/DC/RLY. Change the CPU in the *System block* or under *PLC → Type*. PLCloudSim always shows the inputs and outputs of the chosen CPU. Analog values range from 0 to 32000.
 
 ## Addresses
 
@@ -69,12 +69,12 @@ Lines of an address and a value, e.g. `VW0` = `100`, `VB10` = `16#FF`, `V2.0` = 
 
 ## Running and monitoring
 
-1. Press **⬇ Download**. The project is checked; problems are listed and you can click them to go there. Then it is loaded into the simulator and PLCloud asks whether to switch to RUN.
-2. In the **simulator** on the right, click an input switch to turn it on or off. The output LEDs show the outputs; RUN/STOP switches the CPU.
+1. Press **⬇ Download**. The project is checked; problems are listed and you can click them to go there. Then PLCloud opens the PLCloudSim window (allow pop-ups if the browser asks), loads the program into it and asks whether to switch to RUN.
+2. In **PLCloudSim**, click an input switch to turn it on or off. The output LEDs show the outputs; RUN/STOP switches the CPU.
 3. **👁 Program status** shows the power flow in the ladder editor and the values in FBD.
 4. In the **status chart**, enter addresses or symbols (`I0.0`, `Motor`, `VW0`, `T37`, `C0`). Pick a format (signed, unsigned, hex, binary). Type a new value and press **Write**, or **F** to force it; **Unforce all** removes all forces.
 
-The simulator runs in the browser and is built in. To use PLCloudSim as a separate program instead, choose *PLC → Communication → PLCloudSim on this computer*.
+PLCloudSim is a separate app with its own window ([tunagirit.github.io/plcloudsim](https://tunagirit.github.io/plcloudsim/)); the toolbar button **🧪 PLCloudSim** opens it or brings it to the front. Keep it open next to PLCloud; closing it ends the PLC. To use the native PLCloudSim server instead, choose *PLC → Communication → PLCloudSim on this computer*. The desktop app has PLCloudSim built in.
 
 ## How it runs
 

@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BottomPanel, type LogEntry, type Problem } from "./components/BottomPanel";
 import { PlcSim, RpcError } from "./sim/plcsim";
-import { DEFAULT_URL, connectWebSocket, startInApp, startInBrowser } from "./sim/transports";
+import {
+  DEFAULT_URL,
+  PopupBlockedError,
+  type SimPanel,
+  type WindowTransport,
+  connectWebSocket,
+  connectWindow,
+  openSimWindow,
+  startInApp,
+} from "./sim/transports";
 import { IN_APP, openProgramFile, saveProgramFile } from "./platform";
 import type { PlcState, TagInfo, TagValue } from "./sim/types";
 import { checkSource } from "./sim/wasm";
@@ -39,7 +48,7 @@ import { type InsertItem, LANGUAGE_SHORT, Navigator, type View } from "./project
 import { DataBlockTable, StatusChart, SymbolTable } from "./project/Tables";
 import { Simulator } from "./project/Simulator";
 import { CpuSelect, CpuSummary, NewProjectDialog } from "./project/Dialogs";
-import { normalizeAddress, parseAddress, resolutionText, timerResolution } from "./project/s7200";
+import { channels, hiddenName, normalizeAddress, parseAddress, resolutionText, timerResolution } from "./project/s7200";
 import { useProject } from "./project/useProject";
 import { type Menu, MenuBar } from "./shell/MenuBar";
 import { Splitter } from "./shell/Splitter";
@@ -65,7 +74,8 @@ interface DocState {
 
 const NO_FILE: DocState = { file: null, saved: null };
 
-type Target = "app" | "browser" | "local";
+/** app: built into the desktop app; window: the PLCloudSim app in its own window; local: a PLCloudSim server. */
+type Target = "app" | "window" | "local";
 type Connection = "disconnected" | "connecting" | "connected";
 
 function load(key: string, fallback: string): string {
@@ -86,9 +96,9 @@ function store(key: string, value: string) {
 
 function initialTarget(): Target {
   const saved = load("plcloud.target", "");
-  if (saved === "local" || saved === "browser") return saved;
+  if (saved === "local" || saved === "window") return saved;
   if (saved === "app" && IN_APP) return "app";
-  return IN_APP ? "app" : "browser";
+  return IN_APP ? "app" : "window";
 }
 
 /** Keeps the same object while the library and globals don't change, so editors don't redraw on every edit. */
@@ -168,6 +178,8 @@ export function App() {
   const [values, setValues] = useState<Record<string, TagValue>>({});
   const [log, setLog] = useState<LogEntry[]>([]);
   const sim = useRef<PlcSim | null>(null);
+  /** The PLCloudSim window, while connected to it. */
+  const simWindow = useRef<WindowTransport | null>(null);
   /** Incremented for every connection attempt; late results of older attempts are dropped. */
   const generation = useRef(0);
   const strings = useRef(s);
@@ -230,7 +242,17 @@ export function App() {
       setTags([]);
       setValues({});
       try {
-        const transport = to === "app" ? await startInApp() : to === "browser" ? await startInBrowser() : await connectWebSocket(address);
+        let transport;
+        if (to === "window") {
+          // Opened before anything is awaited, so the browser sees the click.
+          const win = openSimWindow();
+          addLog(strings.current.simWindowOpening);
+          transport = await connectWindow(win);
+          simWindow.current = transport;
+        } else {
+          simWindow.current = null;
+          transport = to === "app" ? await startInApp() : await connectWebSocket(address);
+        }
         if (attempt !== generation.current) {
           transport.close();
           return null;
@@ -267,7 +289,8 @@ export function App() {
         if (attempt !== generation.current) return null;
         setConnection("disconnected");
         const message = e instanceof Error ? e.message : String(e);
-        if (to === "local") addLog(`${message}. ${strings.current.localHelp}`, "error");
+        if (e instanceof PopupBlockedError) addLog(strings.current.popupBlocked, "error");
+        else if (to === "local") addLog(`${message}. ${strings.current.localHelp}`, "error");
         else if (/pkg|import|fetch/i.test(message)) addLog(strings.current.wasmMissing, "error");
         else addLog(message, "error");
         return null;
@@ -276,9 +299,10 @@ export function App() {
     [addLog, refresh],
   );
 
-  // The simulator starts right away: nothing to set up.
+  // The built-in simulator starts right away. The PLCloudSim window opens on
+  // the first Download (browsers only allow a window after a click).
   useEffect(() => {
-    if (target !== "local") void connect(target, url);
+    if (target === "app") void connect(target, url);
     return () => {
       generation.current++;
       sim.current?.close();
@@ -319,10 +343,12 @@ export function App() {
         return;
       }
       try {
-        await plc.load(compiled.source, compiled.main);
+        await plc.load(compiled.source, project.name.trim() || compiled.main);
         addLog(s.downloadedOk);
         await refresh(plc);
-        setShowSim(true);
+        if (target === "app") setShowSim(true);
+        simWindow.current?.panel(simPanel());
+        simWindow.current?.focus();
         if (window.confirm(s.askRun)) {
           const status = await plc.start();
           setPlcState(status.state);
@@ -623,10 +649,43 @@ export function App() {
     if (done) resizeBase.current = null;
   };
   const toggle = (key: "showTree" | "showBottom") => setLayout((l) => ({ ...l, [key]: !l[key] }));
-  const columns = [layout.showTree ? `${layout.tree}px 5px` : "", "minmax(0, 1fr)", showSim ? "auto" : ""].filter(Boolean).join(" ");
+  /** The built-in simulator panel: only with the simulator of the desktop app. */
+  const panelShown = showSim && target === "app";
+  const columns = [layout.showTree ? `${layout.tree}px 5px` : "", "minmax(0, 1fr)", panelShown ? "auto" : ""].filter(Boolean).join(" ");
   const rows = `auto auto minmax(0, 1fr) ${layout.showBottom ? `5px ${layout.bottom}px ` : ""}auto`;
   const theCpu = cpuOfProject(project);
-  const targetName = target === "app" ? s.targetApp : target === "browser" ? s.targetBrowser : s.targetLocal;
+  const targetName = target === "app" ? s.targetApp : target === "window" ? s.targetWindow : s.targetLocal;
+
+  /** The CPU that the PLCloudSim window shows: its I/O with symbols. */
+  function simPanel(): SimPanel {
+    const symbolOf = (address: string) => project.symbols.find((x) => x.name.trim() && normalizeAddress(x.address) === address)?.name.trim();
+    return {
+      title: theCpu.name,
+      family: "S7-200",
+      analogMax: 32000,
+      channels: channels(theCpu).flatMap((c) => {
+        const a = parseAddress(c.address);
+        if (!a) return [];
+        const symbol = symbolOf(c.address);
+        return [{ kind: c.kind, label: c.address, tag: hiddenName(a), ...(symbol ? { symbol } : {}) }];
+      }),
+    };
+  }
+
+  const panelKey = JSON.stringify([theCpu.id, project.symbols, connection]);
+  useEffect(() => {
+    if (connection === "connected") simWindow.current?.panel(simPanel());
+    // simPanel only depends on what panelKey covers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelKey]);
+
+  /** Opens the PLCloudSim window (or the built-in panel in the desktop app). */
+  const showSimulator = () => {
+    if (target === "app") return setShowSim((x) => !x);
+    if (target === "local") return;
+    if (simWindow.current && connected) simWindow.current.focus();
+    else void connect("window", url);
+  };
   const running = connected && plcState === "RUN";
 
   const menus: Menu[] = [
@@ -660,7 +719,7 @@ export function App() {
         "separator",
         { label: s.navigator, checked: layout.showTree, action: () => toggle("showTree") },
         { label: s.outputWindow, checked: layout.showBottom, action: () => toggle("showBottom") },
-        { label: s.simulator, checked: showSim, action: () => setShowSim((x) => !x) },
+        { label: s.simulator, checked: target === "app" ? showSim : false, action: showSimulator },
         "separator",
         { label: s.languageMenu, action: () => setLang(lang === "en" ? "tr" : "en") },
       ],
@@ -674,8 +733,8 @@ export function App() {
         "separator",
         { label: `${s.plcType} (${theCpu.name})…`, action: () => open("system") },
         "separator",
-        ...((IN_APP ? ["app", "browser", "local"] : ["browser", "local"]) as Target[]).map((x) => ({
-          label: `${s.communication}: ${x === "app" ? s.targetApp : x === "browser" ? s.targetBrowser : s.targetLocal}`,
+        ...((IN_APP ? ["app", "window", "local"] : ["window", "local"]) as Target[]).map((x) => ({
+          label: `${s.communication}: ${x === "app" ? s.targetApp : x === "window" ? s.targetWindow : s.targetLocal}`,
           checked: target === x ? ("radio" as const) : false,
           action: () => changeTarget(x),
         })),
@@ -686,7 +745,7 @@ export function App() {
       items: [
         { label: s.programStatus, checked: programStatus, action: () => setProgramStatus((x) => !x) },
         { label: s.statusChart, action: () => open("chart") },
-        { label: s.simulator, checked: showSim, action: () => setShowSim((x) => !x) },
+        { label: s.simulator, checked: target === "app" ? showSim : false, action: showSimulator },
       ],
     },
     {
@@ -775,9 +834,15 @@ export function App() {
           <button className={programStatus ? "toggle on" : "toggle"} aria-pressed={programStatus} onClick={() => setProgramStatus((x) => !x)} title={s.programStatusHint}>
             👁 {s.programStatus}
           </button>
-          <button className={showSim ? "toggle on" : "toggle"} aria-pressed={showSim} onClick={() => setShowSim((x) => !x)} title={s.simulatorHint}>
-            🖥 {s.simulator}
-          </button>
+          {target === "app" ? (
+            <button className={showSim ? "toggle on" : "toggle"} aria-pressed={showSim} onClick={showSimulator} title={s.simulatorHint}>
+              🖥 {s.simulator}
+            </button>
+          ) : target === "window" ? (
+            <button className={connected ? "toggle on" : "toggle"} onClick={showSimulator} title={s.simWindowHint}>
+              🧪 PLCloudSim
+            </button>
+          ) : null}
           <span className="sep" />
           {connected ? (
             <span className={`state ${plcState.toLowerCase()}`} title={fault ?? server}>
@@ -894,7 +959,7 @@ export function App() {
                 />
               )}
             </div>
-      {showSim && (
+      {panelShown && (
               <Simulator
                 s={s}
                 cpu={theCpu}

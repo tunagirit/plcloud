@@ -27,7 +27,7 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 
 - 🌐 **Zero install** — runs entirely in the browser
 - 📝 **IEC 61131-3 editors** — Structured Text (ST/SCL), Ladder (LAD) and Function Block Diagram (FBD)
-- 🧪 **Built-in simulator** — test your logic without real hardware
+- 🧪 **PLCloudSim** — a separate simulator app: test your logic without real hardware
 - 🔌 **Hardware connectivity** — talk to real PLCs through a lightweight local gateway agent
 - 📊 **Online monitoring** — watch tags and variables live
 - 👥 **Collaboration** — share projects and work together in real time
@@ -43,7 +43,7 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 - [x] 🗂️ Projects: program, function blocks and functions in ST, LAD or FBD, with PLC tags
 - [x] 🏭 S7-200 style programming: CPU 221 – 226, MAIN and subroutines, I/Q/M/V/SM addresses, T and C timers/counters
 - [x] 🗒️ Symbol table, status chart, data block and system block
-- [x] 🔧 Simulator panel: the CPU with RUN/STOP, input switches, output LEDs and analog sliders
+- [x] 🧪 [PLCloudSim](https://tunagirit.github.io/plcloudsim/) as a separate app in its own window: the CPU with RUN/STOP, input switches, output LEDs and analog sliders
 - [ ] 📈 Saved watch/force tables, trend
 - [x] 🖥️ Desktop app (Tauri)
 - [x] 🪜 Ladder (LAD) editor with live power flow
@@ -54,7 +54,7 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 
 ### 📦 Download and try
 
-- **Web:** open <https://tunagirit.github.io/plcloud/>. Nothing to install; the simulator runs in the browser.
+- **Web:** open <https://tunagirit.github.io/plcloud/>. Nothing to install. The simulator is a separate app, [PLCloudSim](https://tunagirit.github.io/plcloudsim/); PLCloud opens it in its own window when you press **⬇ Download**.
 - **Windows, macOS, Linux:** installers are on the [Releases](https://github.com/tunagirit/plcloud/releases) page. On Windows take `PLCloud_<version>_x64-setup.exe` (or the `.msi`), on macOS the `.dmg` (`aarch64` for Apple Silicon, `x64` for Intel), on Linux the `.AppImage`, `.deb` or `.rpm`. The simulator is built in. The installers are not code-signed yet: on Windows choose *More info → Run anyway*, on macOS right-click the app and choose *Open*.
 - **PLCloudSim on its own** (optional, e.g. for a second computer): [PLCloudSim releases](https://github.com/tunagirit/plcloudsim/releases).
 
@@ -67,10 +67,10 @@ PLCloud works like the classic S7-200 programming software. **File → New** ask
 | Area | What it does |
 |---|---|
 | **Menu bar** | File (new, open, save, examples), Edit, View, PLC (download, RUN, STOP, CPU type, communication), Debug (program status, simulator), Help |
-| **Toolbar** | New, open, save, undo/redo, **⬇ Download**, **▶ RUN**, **■ STOP**, **👁 Program status**, **🖥 Simulator** |
+| **Toolbar** | New, open, save, undo/redo, **⬇ Download**, **▶ RUN**, **■ STOP**, **👁 Program status**, **🧪 PLCloudSim** (opens the simulator window) |
 | **Tree** (left) | The project with *Program block* (MAIN, subroutines SBR_0 …), *Symbol table*, *Status chart*, *Data block*, *System block* (CPU); below it the *Instructions* (bit logic, compare, counters, math, move, timers, call subroutine): click to insert or drag onto a wire |
 | **Editor** (middle) | Program blocks and tables open in tabs |
-| **Simulator** (right) | The CPU with its SF/RUN/STOP LEDs and RUN/STOP switch, a switch for every input, a LED for every output and sliders for the analog channels |
+| **PLCloudSim** (own window) | The separate simulator app: the CPU with its SF/RUN/STOP LEDs and RUN/STOP switch, a switch for every input, a LED for every output and sliders for the analog channels. Keep it next to PLCloud |
 
 Drag the border of the tree to resize it; the layout is remembered.
 
@@ -93,7 +93,7 @@ npm run dev
 
 Everything you write is one **project** for one S7-200 CPU: the main program **MAIN**, any number of subroutines (**SBR_0**, **SBR_1** …), each in LAD or FBD, and the **symbol table**. Use addresses directly (`I0.0`, `Q0.1`, `M0.0`, `VW10`, `AIW0`, `T37`, `C0`, `SM0.5`) or give them names in the symbol table (`Start = I0.0`). *File → Examples* has a motor control, a traffic light and the motor control in FBD.
 
-Press **⬇ Download**: the program is checked, loaded into the simulator and you are asked whether to switch to **RUN**. Then flip the input switches in the simulator on the right and watch the output LEDs. **👁 Program status** shows the power flow in the editor. In the **status chart** you see addresses live, write new values or force them (**F**).
+Press **⬇ Download**: the program is checked, PLCloud opens the **PLCloudSim** window (allow pop-ups if the browser asks), loads the program into it and asks whether to switch to **RUN**. Then flip the input switches in PLCloudSim and watch the output LEDs. **👁 Program status** shows the power flow in the editor. In the **status chart** you see addresses live, write new values or force them (**F**).
 
 Timers work as on the S7-200: `TON`/`TOF` T37 – T63 count in 100 ms (`PT = 50` is 5 s), T33 – T36 in 10 ms, T32 in 1 ms; retentive `TONR` T5 – T31 in 100 ms. `T37` in a contact is the timer bit, in a word operand its current value. Counters are `C0` – `C255` (`CTU`, `CTD`, `CTUD`). A reset coil `─(R)─` on `T37` or `C0` resets it.
 
@@ -101,7 +101,7 @@ Ladder: click a wire, then pick a contact, coil or box, or drag it from the inst
 
 Projects are saved as one `.plc200.json` file. See [docs/projects.md](docs/projects.md).
 
-To use the native simulator instead of the one in the browser, start it and choose *PLCloudSim on this computer*:
+To use the native PLCloudSim server instead of the PLCloudSim window, start it and choose *PLC → Communication → PLCloudSim on this computer*. While developing, PLCloud opens the PLCloudSim app from `http://localhost:5174/` (`npm run dev` in `plcloudsim/app`).
 
 ```bash
 cd ../plcloudsim && cargo run -p plcloudsim-server
@@ -159,7 +159,7 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 
 - 🌐 **Kurulum gerektirmez**: Tamamen tarayıcıda çalışır
 - 📝 **IEC 61131-3 editörleri**: Structured Text (ST/SCL), Ladder (LAD) ve Function Block Diagram (FBD)
-- 🧪 **Dahili simülatör**: Mantığınızı gerçek donanım olmadan test edin
+- 🧪 **PLCloudSim**: ayrı bir simülatör uygulaması; mantığınızı gerçek donanım olmadan test edin
 - 🔌 **Donanım bağlantısı**: Hafif bir yerel gateway ajanı üzerinden gerçek PLC'lerle haberleşme
 - 📊 **Online izleme**: Tag ve değişkenleri canlı takip edin
 - 👥 **Ortak çalışma**: Projeleri paylaşın, gerçek zamanlı birlikte çalışın
@@ -175,7 +175,7 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 - [x] 🗂️ Projeler: ST, LAD veya FBD ile program, fonksiyon blokları ve fonksiyonlar, PLC tag'leri
 - [x] 🏭 S7-200 tarzı programlama: CPU 221 – 226, MAIN ve alt programlar, I/Q/M/V/SM adresleri, T ve C zamanlayıcı/sayıcılar
 - [x] 🗒️ Sembol tablosu, durum tablosu, veri bloğu ve sistem bloğu
-- [x] 🔧 Simülatör paneli: RUN/STOP, giriş anahtarları, çıkış LED'leri ve analog sürgülerle CPU
+- [x] 🧪 Kendi penceresinde ayrı bir uygulama olarak [PLCloudSim](https://tunagirit.github.io/plcloudsim/): RUN/STOP, giriş anahtarları, çıkış LED'leri ve analog sürgülerle CPU
 - [ ] 📈 Kayıtlı izleme/zorlama tabloları, trend
 - [x] 🖥️ Masaüstü uygulaması (Tauri)
 - [x] 🪜 Canlı enerji akışı gösteren Ladder (LAD) editörü
@@ -186,7 +186,7 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 
 ### 📦 İndirme ve deneme
 
-- **Web:** <https://tunagirit.github.io/plcloud/> adresini açın. Kurulum gerekmez; simülatör tarayıcıda çalışır.
+- **Web:** <https://tunagirit.github.io/plcloud/> adresini açın. Kurulum gerekmez. Simülatör ayrı bir uygulamadır, [PLCloudSim](https://tunagirit.github.io/plcloudsim/); **⬇ Yükle**'ye bastığınızda PLCloud onu kendi penceresinde açar.
 - **Windows, macOS, Linux:** kurulum dosyaları [Releases](https://github.com/tunagirit/plcloud/releases) sayfasındadır. Windows'ta `PLCloud_<sürüm>_x64-setup.exe` (veya `.msi`), macOS'ta `.dmg` (Apple Silicon için `aarch64`, Intel için `x64`), Linux'ta `.AppImage`, `.deb` veya `.rpm` dosyasını indirin. Simülatör yerleşiktir. Kurulum dosyaları henüz kod imzalı değildir: Windows'ta *Ek bilgi → Yine de çalıştır*, macOS'ta uygulamaya sağ tıklayıp *Aç* seçin.
 - **Yalnız PLCloudSim** (isteğe bağlı, ör. ikinci bir bilgisayar için): [PLCloudSim sürümleri](https://github.com/tunagirit/plcloudsim/releases).
 
@@ -199,10 +199,10 @@ PLCloud, klasik S7-200 programlama yazılımı gibi çalışır. **Dosya → Yen
 | Alan | Ne işe yarar |
 |---|---|
 | **Menü çubuğu** | Dosya (yeni, aç, kaydet, örnekler), Düzenle, Görünüm, PLC (yükle, RUN, STOP, CPU tipi, iletişim), Hata ayıklama (program durumu, simülatör), Yardım |
-| **Araç çubuğu** | Yeni, aç, kaydet, geri al/yinele, **⬇ Yükle**, **▶ RUN**, **■ STOP**, **👁 Program durumu**, **🖥 Simülatör** |
+| **Araç çubuğu** | Yeni, aç, kaydet, geri al/yinele, **⬇ Yükle**, **▶ RUN**, **■ STOP**, **👁 Program durumu**, **🧪 PLCloudSim** (simülatör penceresini açar) |
 | **Ağaç** (sol) | *Program bloğu* (MAIN, alt programlar SBR_0 …), *Sembol tablosu*, *Durum tablosu*, *Veri bloğu*, *Sistem bloğu* (CPU) ile proje; altında *Komutlar* (bit mantığı, karşılaştırma, sayıcılar, matematik, taşıma, zamanlayıcılar, alt program çağırma): tıklayınca eklenir ya da bir tele sürüklenir |
 | **Editör** (orta) | Program blokları ve tablolar sekmelerde açılır |
-| **Simülatör** (sağ) | SF/RUN/STOP LED'leri ve RUN/STOP anahtarıyla CPU, her giriş için bir anahtar, her çıkış için bir LED, analog kanallar için sürgüler |
+| **PLCloudSim** (kendi penceresi) | Ayrı simülatör uygulaması: SF/RUN/STOP LED'leri ve RUN/STOP anahtarıyla CPU, her giriş için bir anahtar, her çıkış için bir LED, analog kanallar için sürgüler. PLCloud'un yanında açık tutun |
 
 Ağacın kenarını sürükleyerek boyutlandırın; yerleşim hatırlanır.
 
@@ -225,7 +225,7 @@ npm run dev
 
 Yazdığınız her şey tek bir S7-200 CPU için bir **proje**dir: ana program **MAIN**, istediğiniz kadar alt program (**SBR_0**, **SBR_1** …), her biri LAD veya FBD ile, bir de **sembol tablosu**. Adresleri doğrudan kullanın (`I0.0`, `Q0.1`, `M0.0`, `VW10`, `AIW0`, `T37`, `C0`, `SM0.5`) ya da sembol tablosunda onlara ad verin (`Start = I0.0`). *Dosya → Örnekler* altında motor kontrolü, trafik lambası ve FBD ile motor kontrolü vardır.
 
-**⬇ Yükle**'ye basın: program denetlenir, simülatöre yüklenir ve **RUN**'a geçilsin mi diye sorulur. Ardından sağdaki simülatörde giriş anahtarlarını açıp kapatın ve çıkış LED'lerini izleyin. **👁 Program durumu** editörde enerji akışını gösterir. **Durum tablosunda** adresleri canlı görür, yeni değer yazar veya zorlarsınız (**F**).
+**⬇ Yükle**'ye basın: program denetlenir, PLCloud **PLCloudSim** penceresini açar (tarayıcı sorarsa açılır pencerelere izin verin), programı ona yükler ve **RUN**'a geçilsin mi diye sorar. Ardından PLCloudSim'de giriş anahtarlarını açıp kapatın ve çıkış LED'lerini izleyin. **👁 Program durumu** editörde enerji akışını gösterir. **Durum tablosunda** adresleri canlı görür, yeni değer yazar veya zorlarsınız (**F**).
 
 Zamanlayıcılar S7-200'deki gibidir: `TON`/`TOF` T37 – T63 100 ms ile sayar (`PT = 50` 5 s'dir), T33 – T36 10 ms, T32 1 ms; kalıcı `TONR` T5 – T31 100 ms. Bir kontakta `T37` zamanlayıcı bitidir, word operandında güncel değeridir. Sayıcılar `C0` – `C255`'tir (`CTU`, `CTD`, `CTUD`). `T37` veya `C0` üzerindeki reset bobini `─(R)─` onu sıfırlar.
 
@@ -233,7 +233,7 @@ Ladder: bir tele tıklayın, ardından bir kontak, bobin veya kutu seçin ya da 
 
 Projeler tek bir `.plc200.json` dosyası olarak kaydedilir. Ayrıntılar [docs/projects.md](docs/projects.md) dosyasında.
 
-Tarayıcıdaki yerine yerel simülatörü kullanmak için onu başlatın ve *Bu bilgisayardaki PLCloudSim* seçeneğini seçin:
+PLCloudSim penceresi yerine yerel PLCloudSim sunucusunu kullanmak için onu başlatın ve *PLC → İletişim → Bu bilgisayardaki PLCloudSim* seçeneğini seçin. Geliştirme sırasında PLCloud, PLCloudSim uygulamasını `http://localhost:5174/` adresinden açar (`plcloudsim/app` içinde `npm run dev`).
 
 ```bash
 cd ../plcloudsim && cargo run -p plcloudsim-server
