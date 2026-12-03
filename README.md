@@ -62,7 +62,7 @@ No real PLC is needed: PLCloud is for writing programs and testing them in the s
 
 ### 🪟 The workspace
 
-PLCloud has a portal-style workspace. It starts in the **portal view** (Start, Devices & networks, PLC programming, Online & Diagnostics). **Project view** has the project tree and details view on the left and the editor in the middle. On the right are the task cards (Instructions, Testing, Tasks, Libraries), and the inspector window (Properties, Info with compile results and cross-references, Diagnostics) is below. **Project → New** asks for a project name, the **CPU type** (221, 222, 224, 224XP, 226) and the language (LAD, FBD or STL).
+PLCloud has a portal-style workspace. It starts in the **portal view**: Start (Existing project, New project, Ready projects), Devices & networks (Show all devices, Change device) and PLC programming, with **Settings** (interface language) at the bottom left. **New project** is a step-by-step wizard: name, author, comment, PLC family, CPU from the hardware catalog, language, summary. **Project view** has the project tree and details view on the left and the editor in the middle. On the right are the task cards (Instructions, Testing, Tasks, Libraries), and the inspector window (Properties, Info with compile results and cross-references, Diagnostics) is below. **Change device** opens the hardware catalog: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs with their I/O, memory, interfaces, signal modules, HSC/PTO and F/T variants (typical datasheet values). Programs use the S7-200 instruction set on every CPU for now; the simulator gets the I/O of the selected CPU (32 DI / 32 DQ / 4 AI / 2 AQ of simulated signal modules for CPUs without on-board I/O).
 
 | Area | What it does |
 |---|---|
@@ -91,7 +91,7 @@ npm run sim
 npm run dev
 ```
 
-Everything you write is one **project** for one S7-200 CPU: the main program **MAIN**, any number of subroutines (**SBR_0**, **SBR_1** …), each in LAD or FBD, and the **symbol table**. Use addresses directly (`I0.0`, `Q0.1`, `M0.0`, `VW10`, `AIW0`, `T37`, `C0`, `SM0.5`) or give them names in the symbol table (`Start = I0.0`). *File → Examples* has a motor control, a traffic light and the motor control in FBD.
+Everything you write is one **project** for one S7-200 CPU: the main program **MAIN**, any number of subroutines (**SBR_0**, **SBR_1** …), each in LAD or FBD, and the **symbol table**. Use addresses directly (`I0.0`, `Q0.1`, `M0.0`, `VW10`, `AIW0`, `T37`, `C0`, `SM0.5`) or give them names in the symbol table (`Start = I0.0`). **Ready projects** (and *Project → Examples*) has 10 example programs: motor start/stop, traffic light, star-delta starter, forward/reverse motor, conveyor with box counter, tank level control, car park counter, garage door, temperature control and an acknowledged alarm.
 
 Press **⬇ Download**: the program is checked, PLCloud opens the **PLCloudSim** window (allow pop-ups if the browser asks), loads the program into it and asks whether to switch to **RUN**. Then flip the input switches in PLCloudSim and watch the output LEDs. **👁 Program status** shows the power flow in the editor. In the **status chart** you see addresses live, write new values or force them (**F**).
 

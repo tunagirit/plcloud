@@ -52,7 +52,8 @@ import {
 import { type InsertItem, LANGUAGE_SHORT, Navigator, type View } from "./project/Navigator";
 import { DataBlockTable, StatusChart, SymbolTable } from "./project/Tables";
 import { Simulator } from "./project/Simulator";
-import { CpuSelect, CpuSummary, NewProjectDialog, ShortcutsDialog } from "./project/Dialogs";
+import { NewProjectDialog, ShortcutsDialog } from "./project/Dialogs";
+import { DeviceCatalog } from "./project/DeviceCatalog";
 import { InterfacePane } from "./project/InterfacePane";
 import { Icon } from "./shell/icons";
 import { channels, hiddenName, normalizeAddress, parseAddress, resolutionText, timerResolution } from "./project/s7200";
@@ -728,7 +729,7 @@ export function App() {
     const symbolOf = (address: string) => project.symbols.find((x) => x.name.trim() && normalizeAddress(x.address) === address)?.name.trim();
     return {
       title: theCpu.name,
-      family: "S7-200",
+      family: theCpu.family,
       analogMax: 32000,
       channels: channels(theCpu).flatMap((c) => {
         const a = parseAddress(c.address);
@@ -783,7 +784,7 @@ export function App() {
         { label: s.save, shortcut: shortcut("S"), action: saveFile },
         ...(IN_APP ? [{ label: s.saveAs, shortcut: shortcut("Shift+S"), action: () => void saveNative(true) }] : []),
         "separator",
-        ...PROJECT_EXAMPLES.map((x, i) => ({ label: `${s.examplesMenu}: ${x.name}`, action: () => openExample(i) })),
+        ...PROJECT_EXAMPLES.map((x, i) => ({ label: `${s.examplesMenu}: ${x.title[lang]}`, action: () => openExample(i) })),
         "separator",
         { label: t.portalView, action: () => setPortal(true) },
       ],
@@ -909,11 +910,15 @@ export function App() {
             setPortal(false);
             if (id) open(id);
           }}
-          onCreate={(name, cpuId, language) => {
-            createProject(name, cpuId, language);
+          onCreate={(x) => {
+            if (!mayReplace()) return;
+            replaceProject({ ...newProject(x.name, x.cpu, x.language), comment: x.comment });
             setPortal(false);
           }}
-          onOpenFile={openAny}
+          onOpenFile={() => {
+            openAny();
+            setPortal(false);
+          }}
           examples={PROJECT_EXAMPLES}
           onExample={(i) => {
             openExample(i);
@@ -924,14 +929,6 @@ export function App() {
             addSubroutine();
             setPortal(false);
           }}
-          connected={connected}
-          loaded={loaded}
-          state={plcState}
-          targetName={targetName}
-          onConnect={goOnline}
-          onDownload={() => void download()}
-          onRun={() => void start()}
-          onStop={() => void stop()}
         />
         {dialogs}
       </>
@@ -1134,9 +1131,7 @@ export function App() {
               {view === "system" && (
                 <div className="table-view system-block">
                   <h2>{t.deviceConfig}</h2>
-                  <CpuSelect value={project.cpu} label={s.plcType} onChange={(cpu) => ps.update((p) => ({ ...p, cpu }))} />
-                  <CpuSummary s={s} id={project.cpu} />
-                  <p className="ld-hint">{s.cpuHint}</p>
+                  <DeviceCatalog t={t} value={project.cpu} onSelect={(cpu) => ps.update((p) => ({ ...p, cpu }))} />
                 </div>
               )}
               {view === "online" && (
@@ -1289,6 +1284,7 @@ export function App() {
                 onSimulator={showSimulator}
                 onOpen={(id, network) => (network === undefined ? open(id) : openRef(id, network))}
                 examples={PROJECT_EXAMPLES}
+                lang={lang}
                 onExample={openExample}
               />
             </div>

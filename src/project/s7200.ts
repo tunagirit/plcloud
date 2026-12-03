@@ -12,29 +12,119 @@ import type { DataType } from "../graphical/s7200ops";
 
 // ─── CPUs ───────────────────────────────────────────────────────────────────
 
+export type CpuFamily = "S7-200" | "S7-1200" | "S7-1500" | "ET 200SP" | "S7-300" | "S7-400";
+
 export interface Cpu {
   id: string;
   /** "CPU 224 DC/DC/DC" */
   name: string;
+  family: CpuFamily;
+  /** Model without the variant, e.g. "CPU 1214C": the catalog groups variants under it. */
+  model: string;
   di: number;
   dq: number;
   ai: number;
   aq: number;
+  /** false: the CPU has no on-board I/O; the counts are the simulated signal modules. */
+  onboard: boolean;
   /** Size of V memory in bytes. */
   v: number;
+  /** Work memory, e.g. "100 KB" (S7-1500: "code / data"). */
+  work: string;
+  /** Load memory, e.g. "4 MB" or "SIMATIC memory card". */
+  load: string;
+  /** Communication interfaces, e.g. "1× PROFINET". */
+  interfaces: string;
+  /** Signal modules that can be added (0: none). */
+  modules: number;
+  /** High-speed counters / pulse outputs on board. */
+  hsc: number;
+  pto: number;
+  /** Fail-safe CPU (F). */
+  safety?: boolean;
+  /** Technology CPU (T): motion control. */
+  motion?: boolean;
 }
 
-const variants = (model: string, di: number, dq: number, ai: number, aq: number, v: number): Cpu[] => [
-  { id: `${model} DC/DC/DC`, name: `CPU ${model} DC/DC/DC`, di, dq, ai, aq, v },
-  { id: `${model} AC/DC/RLY`, name: `CPU ${model} AC/DC/Relay`, di, dq, ai, aq, v },
-];
+/** Simulated signal modules of CPUs without on-board I/O. */
+const MODULE_IO = { di: 32, dq: 32, ai: 4, aq: 2 };
+const DATA_AREA = 10240;
+
+type Spec = Omit<Cpu, "id" | "name" | "family" | "model" | "v" | "onboard"> & { onboard?: boolean; v?: number };
+
+function cpu(family: CpuFamily, model: string, variant: string, spec: Spec): Cpu {
+  const name = `CPU ${model}${variant ? ` ${variant}` : ""}`;
+  return { ...spec, id: `${model}${variant ? ` ${variant}` : ""}`, name, family, model: `CPU ${model}`, onboard: spec.onboard ?? true, v: spec.v ?? DATA_AREA };
+}
+
+const s200 = (model: string, di: number, dq: number, ai: number, aq: number, v: number, work: string, modules: number, hsc: number): Cpu[] =>
+  ["DC/DC/DC", "AC/DC/RLY"].map((variant) => ({
+    ...cpu("S7-200", model, variant, { di, dq, ai, aq, v, work, load: "EEPROM", interfaces: model === "226" || model === "224XP" ? "2× RS-485 (PPI)" : "1× RS-485 (PPI)", modules, hsc, pto: 2 }),
+    name: `CPU ${model} ${variant === "AC/DC/RLY" ? "AC/DC/Relay" : variant}`,
+  }));
+
+const s1200 = (model: string, variants: string[], spec: Spec): Cpu[] => variants.map((v) => cpu("S7-1200", model, v, spec));
+const BOARD = ["DC/DC/DC", "AC/DC/RLY", "DC/DC/RLY"];
+const none = (spec: Omit<Spec, "di" | "dq" | "ai" | "aq" | "onboard">): Spec => ({ ...MODULE_IO, onboard: false, ...spec });
+
+export const CPU_FAMILIES: CpuFamily[] = ["S7-200", "S7-1200", "S7-1500", "ET 200SP", "S7-300", "S7-400"];
 
 export const CPUS: Cpu[] = [
-  ...variants("221", 6, 4, 0, 0, 2048),
-  ...variants("222", 8, 6, 0, 0, 2048),
-  ...variants("224", 14, 10, 0, 0, 8192),
-  ...variants("224XP", 14, 10, 2, 1, 10240),
-  ...variants("226", 24, 16, 0, 0, 10240),
+  // S7-200: the native instruction set and addresses of this editor.
+  ...s200("221", 6, 4, 0, 0, 2048, "4 KB", 0, 4),
+  ...s200("222", 8, 6, 0, 0, 2048, "4 KB", 2, 4),
+  ...s200("224", 14, 10, 0, 0, 8192, "12 KB", 7, 6),
+  ...s200("224XP", 14, 10, 2, 1, 10240, "16 KB", 7, 6),
+  ...s200("226", 24, 16, 0, 0, 10240, "24 KB", 7, 6),
+  // S7-1200
+  ...s1200("1211C", BOARD, { di: 6, dq: 4, ai: 2, aq: 0, work: "50 KB", load: "1 MB", interfaces: "1× PROFINET", modules: 0, hsc: 6, pto: 4 }),
+  ...s1200("1212C", BOARD, { di: 8, dq: 6, ai: 2, aq: 0, work: "75 KB", load: "2 MB", interfaces: "1× PROFINET", modules: 2, hsc: 6, pto: 4 }),
+  ...s1200("1214C", BOARD, { di: 14, dq: 10, ai: 2, aq: 0, work: "100 KB", load: "4 MB", interfaces: "1× PROFINET", modules: 8, hsc: 6, pto: 4 }),
+  ...s1200("1215C", BOARD, { di: 14, dq: 10, ai: 2, aq: 2, work: "125 KB", load: "4 MB", interfaces: "1× PROFINET (2 ports)", modules: 8, hsc: 6, pto: 4 }),
+  ...s1200("1217C", ["DC/DC/DC"], { di: 14, dq: 10, ai: 2, aq: 2, work: "150 KB", load: "4 MB", interfaces: "1× PROFINET (2 ports)", modules: 8, hsc: 6, pto: 4 }),
+  ...s1200("1212FC", ["DC/DC/DC", "DC/DC/RLY"], { di: 8, dq: 6, ai: 2, aq: 0, work: "100 KB", load: "2 MB", interfaces: "1× PROFINET", modules: 2, hsc: 6, pto: 4, safety: true }),
+  ...s1200("1214FC", ["DC/DC/DC", "DC/DC/RLY"], { di: 14, dq: 10, ai: 2, aq: 0, work: "125 KB", load: "4 MB", interfaces: "1× PROFINET", modules: 8, hsc: 6, pto: 4, safety: true }),
+  ...s1200("1215FC", ["DC/DC/DC", "DC/DC/RLY"], { di: 14, dq: 10, ai: 2, aq: 2, work: "150 KB", load: "4 MB", interfaces: "1× PROFINET (2 ports)", modules: 8, hsc: 6, pto: 4, safety: true }),
+  // S7-1500 compact
+  cpu("S7-1500", "1511C-1 PN", "", { di: 16, dq: 16, ai: 5, aq: 2, work: "175 KB / 1 MB", load: "memory card", interfaces: "1× PROFINET (2 ports)", modules: 32, hsc: 6, pto: 4 }),
+  cpu("S7-1500", "1512C-1 PN", "", { di: 32, dq: 32, ai: 5, aq: 2, work: "250 KB / 1 MB", load: "memory card", interfaces: "1× PROFINET (2 ports)", modules: 32, hsc: 6, pto: 4 }),
+  // S7-1500 standard, fail-safe and technology CPUs: no on-board I/O.
+  cpu("S7-1500", "1511-1 PN", "", none({ work: "150 KB / 1 MB", load: "memory card", interfaces: "1× PROFINET (2 ports)", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-1500", "1513-1 PN", "", none({ work: "300 KB / 1.5 MB", load: "memory card", interfaces: "1× PROFINET (2 ports)", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-1500", "1515-2 PN", "", none({ work: "500 KB / 3 MB", load: "memory card", interfaces: "2× PROFINET", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-1500", "1516-3 PN/DP", "", none({ work: "1 MB / 5 MB", load: "memory card", interfaces: "2× PROFINET, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-1500", "1517-3 PN/DP", "", none({ work: "2 MB / 8 MB", load: "memory card", interfaces: "2× PROFINET, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-1500", "1518-4 PN/DP", "", none({ work: "4 MB / 20 MB", load: "memory card", interfaces: "3× PROFINET, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-1500", "1511F-1 PN", "", none({ work: "225 KB / 1 MB", load: "memory card", interfaces: "1× PROFINET (2 ports)", modules: 32, hsc: 0, pto: 0, safety: true })),
+  cpu("S7-1500", "1513F-1 PN", "", none({ work: "450 KB / 1.5 MB", load: "memory card", interfaces: "1× PROFINET (2 ports)", modules: 32, hsc: 0, pto: 0, safety: true })),
+  cpu("S7-1500", "1515F-2 PN", "", none({ work: "750 KB / 3 MB", load: "memory card", interfaces: "2× PROFINET", modules: 32, hsc: 0, pto: 0, safety: true })),
+  cpu("S7-1500", "1516F-3 PN/DP", "", none({ work: "1.5 MB / 5 MB", load: "memory card", interfaces: "2× PROFINET, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0, safety: true })),
+  cpu("S7-1500", "1517F-3 PN/DP", "", none({ work: "3 MB / 8 MB", load: "memory card", interfaces: "2× PROFINET, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0, safety: true })),
+  cpu("S7-1500", "1518F-4 PN/DP", "", none({ work: "6 MB / 20 MB", load: "memory card", interfaces: "3× PROFINET, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0, safety: true })),
+  cpu("S7-1500", "1511T-1 PN", "", none({ work: "225 KB / 1 MB", load: "memory card", interfaces: "1× PROFINET (2 ports)", modules: 32, hsc: 0, pto: 0, motion: true })),
+  cpu("S7-1500", "1515T-2 PN", "", none({ work: "750 KB / 3 MB", load: "memory card", interfaces: "2× PROFINET", modules: 32, hsc: 0, pto: 0, motion: true })),
+  cpu("S7-1500", "1516T-3 PN/DP", "", none({ work: "1.5 MB / 5 MB", load: "memory card", interfaces: "2× PROFINET, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0, motion: true })),
+  cpu("S7-1500", "1517T-3 PN/DP", "", none({ work: "3 MB / 8 MB", load: "memory card", interfaces: "2× PROFINET, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0, motion: true })),
+  // ET 200SP CPUs
+  cpu("ET 200SP", "1510SP-1 PN", "", none({ work: "100 KB / 750 KB", load: "memory card", interfaces: "1× PROFINET (3 ports with bus adapter)", modules: 64, hsc: 0, pto: 0 })),
+  cpu("ET 200SP", "1512SP-1 PN", "", none({ work: "200 KB / 1 MB", load: "memory card", interfaces: "1× PROFINET (3 ports with bus adapter)", modules: 64, hsc: 0, pto: 0 })),
+  cpu("ET 200SP", "1510SP F-1 PN", "", none({ work: "150 KB / 750 KB", load: "memory card", interfaces: "1× PROFINET (3 ports with bus adapter)", modules: 64, hsc: 0, pto: 0, safety: true })),
+  cpu("ET 200SP", "1512SP F-1 PN", "", none({ work: "300 KB / 1 MB", load: "memory card", interfaces: "1× PROFINET (3 ports with bus adapter)", modules: 64, hsc: 0, pto: 0, safety: true })),
+  // S7-300
+  cpu("S7-300", "312", "", none({ work: "32 KB", load: "MMC", interfaces: "1× MPI", modules: 8, hsc: 0, pto: 0 })),
+  cpu("S7-300", "312C", "", { di: 10, dq: 6, ai: 0, aq: 0, work: "64 KB", load: "MMC", interfaces: "1× MPI", modules: 8, hsc: 2, pto: 2 }),
+  cpu("S7-300", "313C", "", { di: 24, dq: 16, ai: 5, aq: 2, work: "128 KB", load: "MMC", interfaces: "1× MPI", modules: 31, hsc: 3, pto: 3 }),
+  cpu("S7-300", "314", "", none({ work: "128 KB", load: "MMC", interfaces: "1× MPI", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-300", "314C-2 PN/DP", "", { di: 24, dq: 16, ai: 5, aq: 2, work: "192 KB", load: "MMC", interfaces: "1× PROFINET, 1× MPI/DP", modules: 31, hsc: 4, pto: 4 }),
+  cpu("S7-300", "315-2 DP", "", none({ work: "256 KB", load: "MMC", interfaces: "1× MPI, 1× PROFIBUS DP", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-300", "315-2 PN/DP", "", none({ work: "384 KB", load: "MMC", interfaces: "1× PROFINET, 1× MPI/DP", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-300", "317-2 PN/DP", "", none({ work: "1 MB", load: "MMC", interfaces: "1× PROFINET, 1× MPI/DP", modules: 32, hsc: 0, pto: 0 })),
+  cpu("S7-300", "319-3 PN/DP", "", none({ work: "2 MB", load: "MMC", interfaces: "1× PROFINET, 1× MPI/DP, 1× DP", modules: 32, hsc: 0, pto: 0 })),
+  // S7-400
+  cpu("S7-400", "412-2 PN", "", none({ work: "1 MB", load: "memory card", interfaces: "1× PROFINET, 1× MPI/DP", modules: 64, hsc: 0, pto: 0 })),
+  cpu("S7-400", "414-3 PN/DP", "", none({ work: "4 MB", load: "memory card", interfaces: "1× PROFINET, 1× MPI/DP, 1× DP", modules: 64, hsc: 0, pto: 0 })),
+  cpu("S7-400", "416-3 PN/DP", "", none({ work: "16 MB", load: "memory card", interfaces: "1× PROFINET, 1× MPI/DP, 1× DP", modules: 64, hsc: 0, pto: 0 })),
+  cpu("S7-400", "417-4", "", none({ work: "32 MB", load: "memory card", interfaces: "1× MPI/DP, 1× DP", modules: 64, hsc: 0, pto: 0 })),
 ];
 
 export const DEFAULT_CPU = "224 DC/DC/DC";

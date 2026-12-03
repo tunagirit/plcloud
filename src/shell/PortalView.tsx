@@ -1,21 +1,19 @@
-// The portal view: the start of every task. Portals on the left, their
-// actions in the middle, the selected action on the right, and the way
-// into the project view at the bottom.
+// The portal view: the start of every task. Portals on the left (with the
+// settings at the bottom), their actions in the middle and the selected
+// action on the right.
 
 import { type ReactNode, useState } from "react";
 import type { Lang, Strings } from "../i18n/strings";
 import type { TiaStrings } from "../i18n/tia";
 import { type Language, type Project, blockName, blockTitle, cpu as cpuOf } from "../project/model";
-import { CpuSelect, CpuSummary } from "../project/Dialogs";
+import { CpuSummary } from "../project/Dialogs";
+import { DeviceCatalog } from "../project/DeviceCatalog";
+import type { ExampleProject } from "../project/examples";
 import { LANGUAGE_SHORT } from "../project/Navigator";
-import { DEFAULT_CPU } from "../project/s7200";
+import { CPUS, CPU_FAMILIES, type CpuFamily, DEFAULT_CPU, cpuOf as cpuById } from "../project/s7200";
 
-type Portal = "start" | "devices" | "programming" | "online";
-type Action =
-  | "open" | "create" | "tour" | "first" | "language"
-  | "devices" | "change"
-  | "objects" | "addBlock"
-  | "access" | "download" | "panel";
+type Portal = "start" | "devices" | "programming" | "settings";
+type Action = "existing" | "create" | "ready" | "devices" | "change" | "objects" | "addBlock" | "language";
 
 export interface PortalViewProps {
   s: Strings;
@@ -25,55 +23,47 @@ export interface PortalViewProps {
   project: Project;
   version: string;
   docsUrl: string;
+  /** Opens the project view, optionally on a block or view. */
   onProjectView(open?: string): void;
-  onCreate(name: string, cpu: string, language: Language): void;
+  onCreate(project: { name: string; cpu: string; language: Language; comment: string }): void;
   onOpenFile(): void;
-  examples: { name: string }[];
+  examples: ExampleProject[];
   onExample(index: number): void;
   onCpu(cpu: string): void;
   onAddBlock(): void;
-  connected: boolean;
-  loaded: boolean;
-  state: string;
-  targetName: string;
-  onConnect(): void;
-  onDownload(): void;
-  onRun(): void;
-  onStop(): void;
 }
 
 const ACTIONS: Record<Portal, Action[]> = {
-  start: ["open", "create", "tour", "first", "language"],
+  start: ["existing", "create", "ready"],
   devices: ["devices", "change"],
   programming: ["objects", "addBlock"],
-  online: ["access", "download", "panel"],
+  settings: ["language"],
 };
 
 export function PortalView(p: PortalViewProps) {
   const { s, t } = p;
   const [portal, setPortal] = useState<Portal>("start");
-  const [action, setAction] = useState<Action>("first");
+  const [action, setAction] = useState<Action>("existing");
   const theCpu = cpuOf(p.project);
 
   const portals: [Portal, string, ReactNode][] = [
     ["start", t.portalStart, <PortalIcon kind="start" />],
     ["devices", t.portalDevices, <PortalIcon kind="devices" />],
     ["programming", t.portalProgramming, <PortalIcon kind="programming" />],
-    ["online", t.portalOnline, <PortalIcon kind="online" />],
   ];
   const actionLabel: Record<Action, string> = {
-    open: t.openExisting,
-    create: t.createNew,
-    tour: t.welcomeTour,
-    first: t.firstSteps,
-    language: t.uiLanguage,
+    existing: t.existingProject,
+    create: t.newProjectAction,
+    ready: t.readyProjects,
     devices: t.showDevices,
     change: t.changeDevice,
     objects: t.showObjects,
     addBlock: t.addNewBlock,
-    access: t.accessibleDevices,
-    download: t.downloadDevice,
-    panel: t.operatorPanel,
+    language: t.uiLanguage,
+  };
+  const go = (k: Portal) => {
+    setPortal(k);
+    setAction(ACTIONS[k][0]);
   };
 
   return (
@@ -81,7 +71,7 @@ export function PortalView(p: PortalViewProps) {
       <header className="portal-head">
         <span className="portal-brand">
           <strong>PLCloud</strong>
-          <span>Engineering · S7-200</span>
+          <span>Engineering · v{p.version}</span>
         </span>
         <span className="portal-claim">
           <span>Automation</span>
@@ -91,20 +81,20 @@ export function PortalView(p: PortalViewProps) {
       <div className="portal-body">
         <nav className="portal-portals" aria-label={t.portalView}>
           {portals.map(([k, label, icon]) => (
-            <button
-              key={k}
-              className={portal === k ? "active" : ""}
-              onClick={() => {
-                setPortal(k);
-                setAction(ACTIONS[k][0]);
-              }}
-            >
+            <button key={k} className={portal === k ? "active" : ""} onClick={() => go(k)}>
               <span className="portal-icon">{icon}</span>
               <span>{label}</span>
             </button>
           ))}
+          <span className="grow" />
+          <button className={`portal-settings${portal === "settings" ? " active" : ""}`} onClick={() => go("settings")}>
+            <span className="portal-icon">
+              <PortalIcon kind="settings" />
+            </span>
+            <span>{t.settings}</span>
+          </button>
         </nav>
-        <nav className="portal-actions" aria-label={portals.find((x) => x[0] === portal)![1]}>
+        <nav className="portal-actions" aria-label={portal === "settings" ? t.settings : portals.find((x) => x[0] === portal)![1]}>
           {ACTIONS[portal].map((a) => (
             <button key={a} className={action === a ? "active" : ""} onClick={() => setAction(a)}>
               <span className="portal-action-mark" aria-hidden />
@@ -118,10 +108,11 @@ export function PortalView(p: PortalViewProps) {
             </a>
           )}
         </nav>
-        <section className="portal-content">
+        <section className={`portal-content${action === "change" ? " wide" : ""}`}>
           <h2>{actionLabel[action]}</h2>
-          {action === "open" && (
+          {action === "existing" && (
             <>
+              <p className="portal-text">{t.existingHint}</p>
               <table className="portal-table">
                 <thead>
                   <tr>
@@ -138,64 +129,32 @@ export function PortalView(p: PortalViewProps) {
                   </tr>
                 </tbody>
               </table>
-              <h3>{t.examples}</h3>
-              <table className="portal-table">
-                <tbody>
-                  {p.examples.map((x, i) => (
-                    <tr key={x.name} onDoubleClick={() => p.onExample(i)}>
-                      <td>{x.name}</td>
-                      <td>
-                        <button className="small" onClick={() => p.onExample(i)}>
-                          {t.openExisting}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
               <div className="portal-buttons">
-                <button onClick={p.onOpenFile}>{t.browse}</button>
-                <button className="primary" onClick={() => p.onProjectView()}>
-                  {s.open}
+                <button onClick={p.onOpenFile}>{t.openFromFile}</button>
+                <button className="primary portal-open" onClick={() => p.onProjectView()}>
+                  {t.openProjectBtn}
                 </button>
               </div>
             </>
           )}
-          {action === "create" && <CreateForm {...p} />}
-          {action === "tour" && <p className="portal-text">{p.t.tourText}</p>}
-          {action === "first" && (
+          {action === "create" && <Wizard {...p} />}
+          {action === "ready" && (
             <>
-              <p className="portal-text">
-                <b>
-                  {t.openedProject}: {p.project.name}
-                </b>
-                <br />
-                {t.firstStepsText}
-              </p>
-              <div className="portal-steps">
-                <button
-                  onClick={() => {
-                    setPortal("devices");
-                    setAction("devices");
-                  }}
-                >
-                  <PortalIcon kind="devices" />
-                  <span>{t.firstStepsDevice}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setPortal("programming");
-                    setAction("objects");
-                  }}
-                >
-                  <PortalIcon kind="programming" />
-                  <span>{t.firstStepsProgram}</span>
-                </button>
-                <button onClick={() => p.onProjectView()}>
-                  <PortalIcon kind="project" />
-                  <span>{t.firstStepsOpenView}</span>
-                </button>
-              </div>
+              <p className="portal-text">{t.readyHint}</p>
+              <ul className="ready-list">
+                {p.examples.map((x, i) => (
+                  <li key={x.name}>
+                    <button onDoubleClick={() => p.onExample(i)} onClick={() => p.onExample(i)}>
+                      <span className="ready-no">{i + 1}</span>
+                      <span className="ready-text">
+                        <b>{x.title[p.lang]}</b>
+                        <span>{x.description[p.lang]}</span>
+                      </span>
+                      <span className="ready-open">{t.open}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </>
           )}
           {action === "language" && (
@@ -203,7 +162,7 @@ export function PortalView(p: PortalViewProps) {
               <p className="portal-text">{t.languageHint}</p>
               {(["en", "tr"] as Lang[]).map((l) => (
                 <label key={l} className="radio">
-                  <input type="radio" checked={p.lang === l} onChange={() => p.onLang(l)} />
+                  <input type="radio" name="ui-lang" checked={p.lang === l} onChange={() => p.onLang(l)} />
                   {l === "en" ? "English" : "Türkçe"}
                 </label>
               ))}
@@ -215,19 +174,12 @@ export function PortalView(p: PortalViewProps) {
               <div>
                 <b>PLC_1</b>
                 <div>{theCpu.name}</div>
+                <div className="muted">{theCpu.family}</div>
                 <CpuSummary s={s} id={p.project.cpu} />
               </div>
             </div>
           )}
-          {action === "change" && (
-            <div className="portal-form">
-              <label>
-                <span>{s.plcType}</span>
-                <CpuSelect value={p.project.cpu} label={s.plcType} onChange={p.onCpu} />
-              </label>
-              <CpuSummary s={s} id={p.project.cpu} />
-            </div>
-          )}
+          {action === "change" && <DeviceCatalog t={t} value={p.project.cpu} onSelect={p.onCpu} />}
           {action === "objects" && (
             <table className="portal-table">
               <thead>
@@ -256,115 +208,134 @@ export function PortalView(p: PortalViewProps) {
               </button>
             </div>
           )}
-          {action === "access" && (
-            <div className="portal-form">
-              <table className="portal-table">
-                <thead>
-                  <tr>
-                    <th>{t.device}</th>
-                    <th>{t.connectionTo}</th>
-                    <th>{t.onlineStatus}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>PLC_1 [{theCpu.name}]</td>
-                    <td>{p.targetName}</td>
-                    <td>{p.connected ? p.state : s.notConnected}</td>
-                  </tr>
-                </tbody>
-              </table>
-              <div className="portal-buttons">
-                <button className="primary" onClick={p.onConnect}>
-                  {t.searchDevices}
-                </button>
-              </div>
-            </div>
-          )}
-          {action === "download" && (
-            <div className="portal-form">
-              <p className="portal-text">{s.downloadHint}</p>
-              <button className="primary" onClick={p.onDownload}>
-                ⬇ {t.downloadDevice}
-              </button>
-            </div>
-          )}
-          {action === "panel" && (
-            <div className="portal-form">
-              <p className="portal-text">
-                PLC_1 [{theCpu.name}] · {p.connected ? p.state : s.notConnected}
-              </p>
-              <div className="portal-buttons">
-                <button disabled={!p.connected || !p.loaded || p.state === "RUN"} onClick={p.onRun}>
-                  RUN
-                </button>
-                <button disabled={!p.connected || p.state !== "RUN"} onClick={p.onStop}>
-                  STOP
-                </button>
-              </div>
-            </div>
-          )}
         </section>
       </div>
-      <footer className="portal-foot">
-        <button className="portal-switch" onClick={() => p.onProjectView()}>
-          <span aria-hidden>▸</span> {t.projectView}
-        </button>
-        <span className="grow" />
-        <span className="muted">
-          {t.openedProject}: {p.project.name} · v{p.version}
-        </span>
-      </footer>
     </div>
   );
 }
 
-function CreateForm(p: PortalViewProps) {
-  const { s, t } = p;
+const STEPS = ["name", "author", "comment", "family", "cpu", "language", "summary"] as const;
+
+/** The new project, asked one question at a time. */
+function Wizard(p: PortalViewProps) {
+  const { t } = p;
+  const [step, setStep] = useState(0);
   const [name, setName] = useState("Project1");
   const [author, setAuthor] = useState("");
   const [comment, setComment] = useState("");
+  const [family, setFamily] = useState<CpuFamily>("S7-200");
   const [cpu, setCpu] = useState(DEFAULT_CPU);
   const [language, setLanguage] = useState<Language>("ladder");
+  const kind = STEPS[step];
+  const last = step === STEPS.length - 1;
+  const canNext = kind !== "name" || name.trim() !== "";
+  const pickFamily = (f: CpuFamily) => {
+    setFamily(f);
+    if (cpuById(cpu).family !== f) setCpu(CPUS.find((c) => c.family === f)!.id);
+  };
+  const create = () =>
+    p.onCreate({
+      name: name.trim(),
+      cpu,
+      language,
+      comment: [author.trim() && `${t.author}: ${author.trim()}`, comment.trim()].filter(Boolean).join("\n"),
+    });
+  const languages: [Language, string, string][] = [
+    ["ladder", "LAD", t.languageLad],
+    ["fbd", "FBD", t.languageFbd],
+    ["stl", "STL", t.languageStl],
+  ];
+  const title: Record<(typeof STEPS)[number], string> = {
+    name: t.stepName,
+    author: t.stepAuthor,
+    comment: t.stepComment,
+    family: t.stepFamily,
+    cpu: t.stepCpu,
+    language: t.stepLanguage,
+    summary: t.stepSummary,
+  };
+
   return (
     <form
-      className="portal-form grid"
+      className="wizard"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) p.onCreate(name.trim(), cpu, language);
+        if (!canNext) return;
+        if (last) create();
+        else setStep(step + 1);
       }}
     >
-      <label>
-        <span>{t.projectName}:</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-      </label>
-      <label>
-        <span>{t.path}:</span>
-        <input value={t.pathBrowser} readOnly />
-      </label>
-      <label>
-        <span>{t.author}:</span>
-        <input value={author} onChange={(e) => setAuthor(e.target.value)} />
-      </label>
-      <label>
-        <span>{t.comment}:</span>
-        <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} />
-      </label>
-      <label>
-        <span>{s.plcType}:</span>
-        <CpuSelect value={cpu} label={s.plcType} onChange={setCpu} />
-      </label>
-      <label>
-        <span>{t.language}:</span>
-        <select value={language} onChange={(e) => setLanguage(e.target.value as Language)}>
-          <option value="ladder">LAD</option>
-          <option value="fbd">FBD</option>
-          <option value="stl">STL</option>
-        </select>
-      </label>
-      <div className="portal-buttons">
-        <button type="submit" className="primary" disabled={!name.trim()}>
-          {s.create}
+      <ol className="wizard-steps" aria-hidden>
+        {STEPS.map((k, i) => (
+          <li key={k} className={i === step ? "active" : i < step ? "done" : ""}>
+            <span>{i < step ? "✓" : i + 1}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="wizard-count">{t.wizardStep(step + 1, STEPS.length)}</p>
+      <h3 className="wizard-q">{title[kind]}</h3>
+      <div className="wizard-body">
+        {kind === "name" && <input value={name} onChange={(e) => setName(e.target.value)} autoFocus aria-label={t.projectName} />}
+        {kind === "author" && <input value={author} onChange={(e) => setAuthor(e.target.value)} autoFocus aria-label={t.author} />}
+        {kind === "comment" && <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={4} autoFocus aria-label={t.comment} />}
+        {kind === "family" && (
+          <div className="wizard-choices">
+            {CPU_FAMILIES.map((f) => (
+              <label key={f} className={`wizard-choice${family === f ? " selected" : ""}`}>
+                <input type="radio" name="family" checked={family === f} onChange={() => pickFamily(f)} />
+                <b>{f}</b>
+                <span>{t.familyText[f]}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {kind === "cpu" && <DeviceCatalog key={family} t={t} value={cpu} family={family} onSelect={setCpu} compact />}
+        {kind === "language" && (
+          <div className="wizard-choices">
+            {languages.map(([l, short, text]) => (
+              <label key={l} className={`wizard-choice${language === l ? " selected" : ""}`}>
+                <input type="radio" name="language" checked={language === l} onChange={() => setLanguage(l)} />
+                <b>{short}</b>
+                <span>{text}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {kind === "summary" && (
+          <table className="details-table wizard-summary">
+            <tbody>
+              <tr>
+                <th>{t.projectName}</th>
+                <td>{name.trim()}</td>
+              </tr>
+              <tr>
+                <th>{t.author}</th>
+                <td>{author.trim() || "–"}</td>
+              </tr>
+              <tr>
+                <th>{t.comment}</th>
+                <td>{comment.trim() || "–"}</td>
+              </tr>
+              <tr>
+                <th>{t.device}</th>
+                <td>
+                  {cpuById(cpu).name} ({family})
+                </td>
+              </tr>
+              <tr>
+                <th>{t.language}</th>
+                <td>{LANGUAGE_SHORT[language]}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div className="portal-buttons wizard-nav">
+        <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)}>
+          ◂ {t.back}
+        </button>
+        <button type="submit" className="primary" disabled={!canNext}>
+          {last ? t.createProject : `${t.next} ▸`}
         </button>
       </div>
     </form>
@@ -397,7 +368,7 @@ function DeviceImage() {
   );
 }
 
-function PortalIcon({ kind }: { kind: "start" | "devices" | "programming" | "online" | "project" }) {
+function PortalIcon({ kind }: { kind: "start" | "devices" | "programming" | "settings" }) {
   const body: Record<typeof kind, ReactNode> = {
     start: (
       <>
@@ -422,18 +393,15 @@ function PortalIcon({ kind }: { kind: "start" | "devices" | "programming" | "onl
         <path d="M17 14h6M17 22h9" stroke="#007d8a" strokeWidth={2} />
       </>
     ),
-    online: (
+    settings: (
       <>
-        <circle cx={20} cy={20} r={14} fill="#fff" stroke="#3a5a78" strokeWidth={1.5} />
-        <path d="M20 10v10l7 5" fill="none" stroke="#e07b00" strokeWidth={2.5} />
-        <circle cx={20} cy={20} r={2} fill="#3a5a78" />
-      </>
-    ),
-    project: (
-      <>
-        <rect x={6} y={8} width={28} height={24} fill="#fff" stroke="#3a5a78" strokeWidth={1.5} />
-        <rect x={6} y={8} width={28} height={6} fill="#007d8a" />
-        <path d="M10 19h12M10 24h16M10 28h8" stroke="#3a5a78" strokeWidth={1.5} />
+        <circle cx={20} cy={20} r={6} fill="none" stroke="#3a5a78" strokeWidth={3} />
+        <path
+          d="M20 6v5M20 29v5M6 20h5M29 20h5M10.1 10.1l3.5 3.5M26.4 26.4l3.5 3.5M10.1 29.9l3.5-3.5M26.4 13.6l3.5-3.5"
+          stroke="#3a5a78"
+          strokeWidth={3.5}
+          strokeLinecap="round"
+        />
       </>
     ),
   };

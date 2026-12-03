@@ -2,7 +2,7 @@
 // each opened by its vertical tab.
 
 import { useMemo, useState } from "react";
-import type { Strings } from "../i18n/strings";
+import type { Lang, Strings } from "../i18n/strings";
 import type { TiaStrings } from "../i18n/tia";
 import { type InsertItem, InstructionCatalog, type View } from "../project/Navigator";
 import type { Project } from "../project/model";
@@ -35,7 +35,8 @@ export interface TaskCardsProps {
   // Tasks
   onOpen(view: View, network?: number): void;
   // Libraries
-  examples: { name: string; description?: string }[];
+  examples: { name: string; title: Record<Lang, string>; description: Record<Lang, string> }[];
+  lang: Lang;
   onExample(index: number): void;
 }
 
@@ -73,11 +74,11 @@ export function TaskCards(p: TaskCardsProps) {
                 <ul className="tc-list">
                   {p.examples.map((x, i) => (
                     <li key={x.name}>
-                      <button onDoubleClick={() => p.onExample(i)} onClick={() => p.onExample(i)}>
+                      <button onDoubleClick={() => p.onExample(i)} title={x.description[p.lang]}>
                         <span className="lib-icon" aria-hidden>
                           ▤
                         </span>
-                        {x.name}
+                        {x.title[p.lang]}
                       </button>
                     </li>
                   ))}

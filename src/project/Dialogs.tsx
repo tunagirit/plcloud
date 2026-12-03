@@ -3,15 +3,19 @@
 import { useState } from "react";
 import type { Strings } from "../i18n/strings";
 import type { Language } from "./model";
-import { CPUS, DEFAULT_CPU, cpuOf } from "./s7200";
+import { CPUS, CPU_FAMILIES, DEFAULT_CPU, cpuOf } from "./s7200";
 
 export function CpuSelect({ value, onChange, label }: { value: string; onChange(id: string): void; label: string }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-      {CPUS.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name} – {c.di} DI / {c.dq} DQ{c.ai ? ` / ${c.ai} AI / ${c.aq} AQ` : ""}
-        </option>
+      {CPU_FAMILIES.map((f) => (
+        <optgroup key={f} label={f}>
+          {CPUS.filter((c) => c.family === f).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} – {c.di} DI / {c.dq} DQ{c.ai ? ` / ${c.ai} AI / ${c.aq} AQ` : ""}
+            </option>
+          ))}
+        </optgroup>
       ))}
     </select>
   );
