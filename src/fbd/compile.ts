@@ -16,38 +16,44 @@ import {
   render,
   sanitizeComment,
 } from "../graphical/codegen";
-import { FBD_BLOCKS, type FbdBlock, type FbdInput, type FbdProgram, inputName, walkNetwork } from "./model";
+import { type CompileContext, type Library, NO_CONTEXT, RESULT_PIN } from "../graphical/library";
+import { type FbdBlock, type FbdInput, type FbdProgram, fbdDef, inputName, normalizeFbdProgram, walkNetwork } from "./model";
 
-export function compileFbd(program: FbdProgram): Compiled {
+export function compileFbd(original: FbdProgram, context: CompileContext = NO_CONTEXT): Compiled {
+  const library = context.library;
+  const program = normalizeFbdProgram(original, library);
   const problems: Problem[] = [];
-  const decls = new Declarations(program, problems);
+  const decls = new Declarations(program, problems, context);
+  const def = (b: FbdBlock) => fbdDef(b.type, library);
+  const hasInput = (b: FbdBlock, pin: string) => has(b, pin, library);
 
   // Checks that don't need the compiler.
   program.networks.forEach((network, ni) => {
     walkNetwork(network, (b) => {
       const at: Location = { kind: "element", network: ni, id: b.id };
-      const def = FBD_BLOCKS[b.type];
-      if (def.kind === "fb") decls.instance(b.instance, b.type, at);
-      if (def.kind === "assign" && !b.operand.trim()) problems.push({ at, message: `${def.title}: operand missing` });
+      const d = def(b);
+      if (d.unknown) problems.push({ at, message: `unknown block '${b.type}'` });
+      if (d.kind === "fb") decls.instance(b.instance, d.title, at);
+      if (d.kind === "assign" && !b.operand.trim()) problems.push({ at, message: `${d.title}: operand missing` });
       b.inputs.forEach((input, i) => {
-        const pin = inputName(b, i);
-        if (input.source.kind === "operand" && !input.source.text.trim() && !def.optional.includes(pin))
-          problems.push({ at, message: `${def.title}: input ${pin} missing` });
+        const pin = inputName(b, i, library);
+        if (input.source.kind === "operand" && !input.source.text.trim() && !d.optional.includes(pin))
+          problems.push({ at, message: `${d.title}: input ${pin} missing` });
       });
     });
     network.roots.forEach((root) => {
-      const def = FBD_BLOCKS[root.type];
+      const d = def(root);
       const at: Location = { kind: "element", network: ni, id: root.id };
-      if (def.kind === "logic" || def.kind === "cmp")
-        problems.push({ at, message: `${def.title}: connect the output to an assignment (=)` });
-      if (def.kind === "op" && !root.outputs.OUT?.trim()) problems.push({ at, message: `${def.title}: output OUT missing` });
+      if (d.kind === "logic" || d.kind === "cmp")
+        problems.push({ at, message: `${d.title}: connect the output to an assignment (=)` });
+      if (d.kind === "op" && !root.outputs.OUT?.trim()) problems.push({ at, message: `${d.title}: output OUT missing` });
     });
     walkNetwork(network, (b) => {
       // An operation that is not a root passes its value on; EN would be ignored.
       for (const input of b.inputs) {
         if (input.source.kind !== "block") continue;
         const child = input.source.block;
-        if (FBD_BLOCKS[child.type].kind === "op" && hasInput(child, "EN"))
+        if (def(child).kind === "op" && hasInput(child, "EN"))
           problems.push({
             at: { kind: "element", network: ni, id: child.id },
             message: `${child.type}: EN only works when OUT goes to an operand`,
@@ -77,53 +83,70 @@ export function compileFbd(program: FbdProgram): Compiled {
 
     /** Expression of a block's main output. */
     const value = (b: FbdBlock): Part[] => {
-      const def = FBD_BLOCKS[b.type];
+      const d = def(b);
       const at: Location = { kind: "element", network: ni, id: b.id };
-      switch (def.kind) {
+      switch (d.kind) {
         case "logic": {
           const parts: Part[] = [{ text: "(" }];
           b.inputs.forEach((_, i) => {
-            if (i > 0) parts.push({ text: ` ${def.operator} ` });
+            if (i > 0) parts.push({ text: ` ${d.operator} ` });
             parts.push(...input(b, i));
           });
           return [...parts, { text: ")" }];
         }
         case "cmp":
-          return [{ text: "(" }, ...input(b, 0), { text: ` ${def.operator} ` }, ...input(b, 1), { text: ")" }];
+          return [{ text: "(" }, ...input(b, 0), { text: ` ${d.operator} ` }, ...input(b, 1), { text: ")" }];
         case "op": {
-          const pin = (name: string) => input(b, def.inputs.indexOf(name));
+          const pin = (name: string) => input(b, d.inputs.indexOf(name));
           if (b.type === "MOVE") return pin("IN");
-          return [{ text: "(" }, ...pin("IN1"), { text: ` ${def.operator} ` }, ...pin("IN2"), { text: ")" }];
+          return [{ text: "(" }, ...pin("IN1"), { text: ` ${d.operator} ` }, ...pin("IN2"), { text: ")" }];
         }
         case "fb":
           call(b, at);
-          return [{ text: b.instance.trim(), id: b.id }, { text: `.${def.main}` }];
+          return [{ text: b.instance.trim(), id: b.id }, { text: `.${d.main}` }];
+        case "call":
+          return functionCall(b);
         case "assign":
           return [{ text: "FALSE" }];
       }
     };
 
+    /** A call of the user's function; outputs other than the value go to their operands. */
+    const functionCall = (b: FbdBlock): Part[] => {
+      const d = def(b);
+      const args: Part[] = [];
+      d.inputs.forEach((pin, i) => {
+        if (!hasInput(b, pin)) return;
+        args.push({ text: `${args.length ? ", " : ""}${pin} := ` }, ...input(b, i));
+      });
+      for (const pin of d.extra) {
+        const target = b.outputs[pin]?.trim();
+        if (target) args.push({ text: `${args.length ? ", " : ""}${pin} => ` }, { text: target, id: b.id });
+      }
+      return [{ text: d.user?.name ?? b.type, id: b.id }, { text: "(" }, ...args, { text: ")" }];
+    };
+
     /** Calls a function block and writes its extra outputs. */
     const call = (b: FbdBlock, at: Location, root = false) => {
-      const def = FBD_BLOCKS[b.type];
+      const d = def(b);
       const inst: Part = { text: b.instance.trim(), id: b.id };
       const args: Part[] = [];
-      def.inputs.forEach((pin, i) => {
+      d.inputs.forEach((pin, i) => {
         if (!hasInput(b, pin)) return;
         args.push({ text: `${args.length ? ", " : ""}${pin} := ` }, ...input(b, i));
       });
       body.line(at, "    ", inst, "(", ...args, ");");
-      for (const pin of root ? [def.main!, ...def.extra] : def.extra) {
+      for (const pin of root && d.main ? [d.main, ...d.extra] : d.extra) {
         const target = b.outputs[pin]?.trim();
         if (target) body.line(at, "    ", { text: target, id: b.id }, " := ", inst, `.${pin};`);
       }
     };
 
     for (const root of network.roots) {
-      const def = FBD_BLOCKS[root.type];
+      const d = def(root);
       const at: Location = { kind: "element", network: ni, id: root.id };
       const target: Part = { text: root.operand.trim(), id: root.id };
-      switch (def.kind) {
+      switch (d.kind) {
         case "assign": {
           const v = input(root, 0);
           if (root.type === "ASSIGN") body.line(at, "    ", target, " := ", ...v, ";");
@@ -140,6 +163,14 @@ export function compileFbd(program: FbdProgram): Compiled {
           else body.line(at, "    ", out, " := ", ...v, ";");
           break;
         }
+        case "call": {
+          if (d.unknown) break;
+          const result = d.main === RESULT_PIN ? root.outputs[RESULT_PIN]?.trim() : "";
+          const parts = functionCall(root);
+          if (result) body.line(at, "    ", { text: result, id: root.id }, " := ", ...parts, ";");
+          else body.line(at, "    ", ...parts, ";");
+          break;
+        }
         default:
           // Reported above; nothing to write.
           break;
@@ -151,8 +182,8 @@ export function compileFbd(program: FbdProgram): Compiled {
   return render(program, decls, body, problems);
 }
 
-function hasInput(b: FbdBlock, pin: string): boolean {
-  const i = FBD_BLOCKS[b.type].inputs.indexOf(pin);
+function has(b: FbdBlock, pin: string, library: Library): boolean {
+  const i = fbdDef(b.type, library).inputs.indexOf(pin);
   if (i < 0) return false;
   const inp = b.inputs[i];
   return !!inp && (inp.source.kind === "block" || inp.source.text.trim() !== "");

@@ -32,16 +32,18 @@ import {
   layoutRung,
   measureSeries,
 } from "./layout";
+import { type CompileContext, NO_CONTEXT } from "../graphical/library";
 import {
   BOXES,
   BOX_TYPES,
   type Box,
-  type BoxType,
   type Element,
   type LadderProgram,
   type Network,
   type Template,
+  boxDef,
   createElement,
+  hasInstance,
   newNetwork,
   walk,
 } from "./model";
@@ -71,12 +73,16 @@ export interface LadderEditorProps {
   reveal?: { at: Location; seq: number };
   generated: string;
   onConvertToSt(): void;
+  /** The rest of the project: user blocks and global variables. */
+  context?: CompileContext;
 }
 
 const samePath = (a: SeriesPath, b: SeriesPath) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export function LadderEditor(props: LadderEditorProps) {
   const { s, program, onChange, values, problems, reveal } = props;
+  const context = props.context ?? NO_CONTEXT;
+  const library = context.library;
   const [selection, setSelection] = useState<Selection>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [showSt, setShowSt] = useState(false);
@@ -97,21 +103,21 @@ export function LadderEditor(props: LadderEditorProps) {
 
   const problemsById = useMemo(() => groupProblems(problems), [problems]);
 
-  const missing = useMemo(() => undeclared(program), [program]);
+  const missing = useMemo(() => undeclared(program, context), [program, context]);
 
   // Names for operand suggestions: variables and function block outputs.
   const suggestions = useMemo(() => {
     const names = program.variables.map((v) => v.name).filter(Boolean);
     for (const network of program.networks) {
       walk(network.elements, (e) => {
-        if (e.kind === "box" && e.instance && BOXES[e.type].kind === "fb") {
-          const def = BOXES[e.type];
+        const def = e.kind === "box" ? boxDef(e.type, library) : null;
+        if (e.kind === "box" && e.instance && def?.kind === "fb") {
           for (const pin of [def.powerOut, ...def.outputs]) names.push(`${e.instance}.${pin}`);
         }
       });
     }
     return [...new Set(names)];
-  }, [program]);
+  }, [program, library]);
 
   const setNetwork = (index: number, network: Network, merge?: string) => {
     const networks = program.networks.slice();
@@ -264,17 +270,30 @@ export function LadderEditor(props: LadderEditorProps) {
           aria-label={s.boxes}
           value=""
           onChange={(e) => {
-            if (e.target.value) insertTemplate({ kind: "box", type: e.target.value as BoxType });
+            if (e.target.value) insertTemplate({ kind: "box", type: e.target.value });
           }}
         >
           <option value="" disabled>
             {s.boxes} ▾
           </option>
-          {BOX_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {BOXES[type].title} – {s.boxHints[type]}
-            </option>
-          ))}
+          <optgroup label={s.standardBlocks}>
+            {BOX_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {BOXES[type].title} – {s.boxHints[type]}
+              </option>
+            ))}
+          </optgroup>
+          {library.size > 0 && (
+            <optgroup label={s.projectBlocks}>
+              {[...library.values()]
+                .filter((b) => b.name.toLowerCase() !== program.name.trim().toLowerCase())
+                .map((b) => (
+                  <option key={b.name} value={b.name}>
+                    {b.name} – {b.kind === "function_block" ? s.kindFb : s.kindFc}
+                  </option>
+                ))}
+            </optgroup>
+          )}
         </select>
         <span className="sep" />
         <button disabled={!canBranch} onClick={branch} title={s.branchHint}>
@@ -318,6 +337,7 @@ export function LadderEditor(props: LadderEditorProps) {
               selection={selection?.net === ni ? selection : null}
               focusId={focusId}
               tags={tags}
+              library={library}
               problems={problemsById}
               onChange={(n, merge) => setNetwork(ni, n, merge)}
               onSelect={setSelection}
@@ -355,6 +375,7 @@ interface NetworkViewProps {
   selection: Selection;
   focusId: string | null;
   tags: TagLookup | null;
+  library: CompileContext["library"];
   problems: Map<string, string[]>;
   onChange(network: Network, merge?: string): void;
   onSelect(selection: Selection): void;
@@ -365,8 +386,9 @@ interface NetworkViewProps {
 
 const NetworkView = memo(function NetworkView(props: NetworkViewProps) {
   const { s, index, network, selection, tags, problems } = props;
-  const layout = useMemo(() => layoutRung(network.elements, props.width), [network.elements, props.width]);
-  const flows = useMemo(() => (tags ? evaluate(network.elements, tags) : null), [network.elements, tags]);
+  const { library } = props;
+  const layout = useMemo(() => layoutRung(network.elements, props.width, library), [network.elements, props.width, library]);
+  const flows = useMemo(() => (tags ? evaluate(network.elements, tags, library) : null), [network.elements, tags, library]);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const problem = problems.get(`net:${index}`);
 
@@ -461,6 +483,7 @@ const NetworkView = memo(function NetworkView(props: NetworkViewProps) {
             placed={p}
             flow={flows?.get(p.element.id)}
             tags={tags}
+            library={library}
             selected={isSelected(p)}
             autoFocus={props.focusId === p.element.id}
             problem={problems.get(p.element.id)}
@@ -492,6 +515,7 @@ interface ElementViewProps {
   selected: boolean;
   autoFocus: boolean;
   problem: string[] | undefined;
+  library: CompileContext["library"];
   onSelect(extend: boolean): void;
   onDragStart(e: DragEvent): void;
   onChange(change: (e: Element) => Element, merge?: string): void;
@@ -509,7 +533,7 @@ function ElementView(props: ElementViewProps) {
     const rail = (x: number) => (
       <div
         className={`ld-rail-hit${selected ? " selected" : ""}`}
-        style={{ left: placed.x + x - 4, top: placed.y + WIRE_Y - 4, height: lastBranchWire(placed) - WIRE_Y + 8 }}
+        style={{ left: placed.x + x - 4, top: placed.y + WIRE_Y - 4, height: lastBranchWire(placed, props.library) - WIRE_Y + 8 }}
         data-id={e.id}
         draggable
         onDragStart={props.onDragStart}
@@ -566,14 +590,14 @@ function ElementView(props: ElementViewProps) {
 }
 
 /** Height of the last branch's wire inside a parallel element. */
-function lastBranchWire(p: PlacedElement): number {
+function lastBranchWire(p: PlacedElement, library: CompileContext["library"]): number {
   const e = p.element as Extract<Element, { kind: "parallel" }>;
-  return p.h - measureSeries(e.branches[e.branches.length - 1]).h + WIRE_Y;
+  return p.h - measureSeries(e.branches[e.branches.length - 1], library).h + WIRE_Y;
 }
 
 function BoxView(props: ElementViewProps & { box: Box; common: HTMLAttributes<HTMLDivElement> }) {
   const { box, placed, flow, tags, s } = props;
-  const def = BOXES[box.type];
+  const def = boxDef(box.type, props.library);
   const h = placed.h;
   const top = WIRE_Y - 22;
   const bottom = h - 10;
@@ -594,7 +618,7 @@ function BoxView(props: ElementViewProps & { box: Box; common: HTMLAttributes<HT
         className={`ld-pin ld-pin-${side}`}
         style={{ top: pinY(row) - 11, left: side === "left" ? 2 : BOX_SIDE + BOX_BODY + 6 }}
         value={box.pins[pin] ?? ""}
-        placeholder={def.kind === "fb" ? "" : "??"}
+        placeholder={def.kind === "fb" || def.kind === "call" ? "" : "??"}
         label={pin}
         onChange={(v) => setPin(pin, v)}
       />
@@ -606,7 +630,7 @@ function BoxView(props: ElementViewProps & { box: Box; common: HTMLAttributes<HT
 
   return (
     <div {...props.common}>
-      {def.kind === "fb" && (
+      {hasInstance(def) && (
         <OperandInput
           className="ld-instance"
           style={{ left: BOX_SIDE - 10, width: BOX_BODY + 20 }}

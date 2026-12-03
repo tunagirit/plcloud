@@ -1,9 +1,10 @@
 // Finds operands of a ladder program that are used but not declared.
 
-import { PIN_TYPES, findUndeclared } from "../graphical/declare";
-import { BOXES, type LadderProgram, type Variable, walk } from "./model";
+import { PIN_TYPES, findUndeclared, knownNames } from "../graphical/declare";
+import { type CompileContext, NO_CONTEXT, RESULT_PIN } from "../graphical/library";
+import { type LadderProgram, type Variable, boxDef, walk } from "./model";
 
-export function undeclared(program: LadderProgram): Variable[] {
+export function undeclared(program: LadderProgram, context: CompileContext = NO_CONTEXT): Variable[] {
   const instances: string[] = [];
   const uses: { operand: string; type: string }[] = [];
   for (const network of program.networks) {
@@ -11,12 +12,18 @@ export function undeclared(program: LadderProgram): Variable[] {
       if (e.kind === "contact" || e.kind === "coil") uses.push({ operand: e.operand, type: "BOOL" });
       if (e.kind !== "box") return;
       if (e.instance.trim()) instances.push(e.instance);
-      const def = BOXES[e.type];
+      const def = boxDef(e.type, context.library);
+      const pinTypes = new Map(
+        [...(def.user?.inputs ?? []), ...(def.user?.outputs ?? []), { name: RESULT_PIN, type: def.user?.returnType ?? "" }].map(
+          (p) => [p.name, p.type],
+        ),
+      );
       for (const pin of [...def.inputs, ...def.outputs]) {
         const operand = e.pins[pin];
-        if (operand) uses.push({ operand, type: PIN_TYPES[pin] ?? (e.type === "DIV" || def.kind === "cmp" ? "REAL" : "INT") });
+        const type = pinTypes.get(pin) || PIN_TYPES[pin] || (e.type === "DIV" || def.kind === "cmp" ? "REAL" : "INT");
+        if (operand) uses.push({ operand, type });
       }
     });
   }
-  return findUndeclared(program.variables, instances, uses);
+  return findUndeclared(program.variables, instances, uses, knownNames(program, context.globals));
 }

@@ -43,7 +43,7 @@ PLCloud translates the ladder program to Structured Text (*Show ST*) and loads t
     Motor := (Start OR Motor) AND Stop AND NOT Overload;
 ```
 
-Where an element changes memory (a coil, a box, an edge) and the power flow is needed afterwards, it is kept in a `VAR_TEMP` variable (`_ldT1`, ...). Edge contacts store the previous operand value in `_ldM1`, ... . These generated names are hidden in the watch table; names starting with `_ld` are reserved. **Convert to ST** replaces the ST program with the generated code, to continue in Structured Text.
+Where an element changes memory (a coil, a box, an edge) and the power flow is needed afterwards, it is kept in a `VAR_TEMP` variable (`_ldT1`, ...). Edge contacts store the previous operand value in `_ldM1`, ... . These generated names are hidden in the watch table; names starting with `_ld` are reserved. **Convert to ST** replaces the block with the generated code, to continue in Structured Text.
 
 Problems are shown on the elements and in the *Problems* panel: missing operands are found by the ladder editor, everything else (unknown variables, wrong types) by the same compiler that runs the program.
 

@@ -237,7 +237,7 @@ input {
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 36%);
+  grid-template-columns: 190px minmax(0, 1fr) minmax(300px, 32%);
   min-height: 0;
 }
 
@@ -250,36 +250,167 @@ input {
   background: var(--surface);
 }
 
-.editor-tabs {
+.block-bar {
   display: flex;
-  gap: 2px;
-  padding: 4px 8px 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 10px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
 }
 
-.editor-tabs button {
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
+.block-kind,
+.muted {
   color: var(--muted);
-  padding: 5px 12px;
+  font-size: 12px;
 }
 
-.editor-tabs button[aria-selected="true"] {
-  background: var(--surface);
-  border-color: var(--border);
+.block-instance {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ─── Project tree ───────────────────────────────────────────────────────── */
+
+.project-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 6px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.tree-project-name {
+  font-weight: 600;
+  width: 100%;
+}
+
+.project-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.project-tree li {
+  position: relative;
+}
+
+.tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
   color: var(--text);
-  margin-bottom: -1px;
+}
+
+.tree-item:hover {
+  background: var(--surface);
+}
+
+.tree-item.selected {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+
+.tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tree-problems {
+  color: var(--fault);
+  font-size: 11px;
   font-weight: 600;
 }
 
-.tab-file {
-  margin-left: 8px;
-  font-weight: 400;
-  color: var(--muted);
+.tree-badge {
+  flex: none;
+  min-width: 30px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  background: var(--muted);
+}
+
+.tree-badge.program {
+  background: #1f6feb;
+}
+
+.tree-badge.function_block {
+  background: #1a7f37;
+}
+
+.tree-badge.function {
+  background: #8250df;
+}
+
+.tree-badge.tags {
+  background: #9a6700;
+}
+
+.tree-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 2px 4px 4px;
+}
+
+.tree-add-button {
+  align-self: flex-start;
+}
+
+.tree-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.tree-add label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 12px;
+  color: var(--muted);
+}
+
+.tree-add input.invalid {
+  border-color: var(--fault);
+}
+
+.tree-add-buttons {
+  display: flex;
+  gap: 6px;
 }
 
 .editor-host {
@@ -532,7 +663,13 @@ button.bool.on {
 
   .workspace {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(300px, 1fr) minmax(200px, auto);
+    grid-template-rows: auto minmax(300px, 1fr) minmax(200px, auto);
+  }
+
+  .project-tree {
+    max-height: 180px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
   }
 
   .tagline {
@@ -636,9 +773,18 @@ button.bool.on {
 
 .ld-program-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-bottom: 6px;
+}
+
+.ld-return-type {
+  width: 90px;
+}
+
+.tag-table .ld-hint {
+  margin: 0 0 8px;
 }
 
 .ld-program-row label {

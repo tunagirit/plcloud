@@ -1,15 +1,7 @@
 // Editing operations on an FBD network. They work on a copy and return it.
 
-import {
-  FBD_BLOCKS,
-  type FbdBlock,
-  type FbdBlockType,
-  type FbdInput,
-  type FbdNetwork,
-  blockInput,
-  createBlock,
-  emptyInput,
-} from "./model";
+import { type Library, NO_LIBRARY } from "../graphical/library";
+import { type FbdBlock, type FbdInput, type FbdNetwork, blockInput, createBlock, emptyInput, fbdDef } from "./model";
 
 export interface Slot {
   block: string;
@@ -52,7 +44,7 @@ export function contains(outer: FbdBlock, inner: string): boolean {
 
 /** A block whose output is a BOOL needs an assignment to be a root. */
 function asRoot(block: FbdBlock): FbdBlock {
-  const def = FBD_BLOCKS[block.type];
+  const def = fbdDef(block.type);
   if (def.kind !== "logic" && def.kind !== "cmp") return block;
   const assign = createBlock("ASSIGN");
   assign.inputs[0] = blockInput(block);
@@ -69,15 +61,21 @@ export function addRoot(network: FbdNetwork, block: FbdBlock, at = network.roots
  * Puts a block on an input. With `adopt`, what was connected there becomes
  * the new block's first input, so inserting keeps the existing logic.
  */
-export function insertAtInput(network: FbdNetwork, slot: Slot, block: FbdBlock, adopt = true): FbdNetwork | undefined {
-  if (!FBD_BLOCKS[block.type].main) return undefined;
+export function insertAtInput(
+  network: FbdNetwork,
+  slot: Slot,
+  block: FbdBlock,
+  adopt = true,
+  library: Library = NO_LIBRARY,
+): FbdNetwork | undefined {
+  if (!fbdDef(block.type, library).main) return undefined;
   const n = clone(network);
   const found = find(n, slot.block);
   const old = found?.block.inputs[slot.index];
   if (!found || !old) return undefined;
   const hasContent = old.source.kind === "block" || old.source.text.trim() !== "";
-  if (adopt && hasContent && block.inputs.length > 0) block.inputs[0] = { source: old.source, negated: false };
-  found.block.inputs[slot.index] = { source: { kind: "block", block }, negated: old.negated };
+  if (adopt && hasContent && block.inputs.length > 0) block.inputs[0] = { ...block.inputs[0], source: old.source, negated: false };
+  found.block.inputs[slot.index] = { ...old, source: { kind: "block", block } };
   return n;
 }
 
@@ -85,12 +83,12 @@ export function insertAtInput(network: FbdNetwork, slot: Slot, block: FbdBlock, 
  * Puts a new block after `id`: the old block feeds the new one's first
  * input. After a block without an output (=, S, R), adds a new tree.
  */
-export function insertAfter(network: FbdNetwork, id: string, block: FbdBlock): FbdNetwork {
+export function insertAfter(network: FbdNetwork, id: string, block: FbdBlock, library: Library = NO_LIBRARY): FbdNetwork {
   const n = clone(network);
   const found = find(n, id);
   if (!found) return addRoot(network, block);
-  if (!FBD_BLOCKS[found.block.type].main || block.inputs.length === 0) return addRoot(network, block, found.root + 1);
-  block.inputs[0] = blockInput(found.block);
+  if (!fbdDef(found.block.type, library).main || block.inputs.length === 0) return addRoot(network, block, found.root + 1);
+  block.inputs[0] = { ...blockInput(found.block), ...(block.inputs[0]?.pin ? { pin: block.inputs[0].pin } : {}) };
   if (found.parent) {
     const negated = found.parent.block.inputs[found.parent.index].negated;
     found.parent.block.inputs[found.parent.index] = { source: { kind: "block", block }, negated };
@@ -124,7 +122,7 @@ export function clearInput(network: FbdNetwork, slot: Slot): FbdNetwork {
   const found = find(n, slot.block);
   const input = found?.block.inputs[slot.index];
   if (!found || !input) return network;
-  const isLogic = FBD_BLOCKS[found.block.type].kind === "logic";
+  const isLogic = fbdDef(found.block.type).kind === "logic";
   if (input.source.kind === "block" || input.source.text.trim()) input.source = { kind: "operand", text: "" };
   else if (isLogic && found.block.inputs.length > 2) found.block.inputs.splice(slot.index, 1);
   return n;
@@ -147,15 +145,15 @@ export function setInput(network: FbdNetwork, slot: Slot, change: (i: FbdInput) 
 /** Adds an input to AND, OR or XOR. */
 export function addInput(network: FbdNetwork, id: string): FbdNetwork {
   return updateBlock(network, id, (b) => {
-    if (FBD_BLOCKS[b.type].kind === "logic") b.inputs.push(emptyInput());
+    if (fbdDef(b.type).kind === "logic") b.inputs.push(emptyInput());
   });
 }
 
 /** Changes a block's type, keeping the inputs that still fit. */
-export function changeType(network: FbdNetwork, id: string, type: FbdBlockType): FbdNetwork {
+export function changeType(network: FbdNetwork, id: string, type: string, library: Library = NO_LIBRARY): FbdNetwork {
   return updateBlock(network, id, (b) => {
-    const fresh = createBlock(type);
-    const keep = FBD_BLOCKS[b.type].kind === "logic" && FBD_BLOCKS[type].kind === "logic";
+    const fresh = createBlock(type, library);
+    const keep = fbdDef(b.type).kind === "logic" && fbdDef(type).kind === "logic";
     b.type = type;
     b.inputs = keep ? b.inputs : fresh.inputs.map((input, i) => b.inputs[i] ?? input);
   });
@@ -180,15 +178,16 @@ export function moveBlock(
   to: FbdNetwork,
   id: string,
   slot: Slot | null,
+  library: Library = NO_LIBRARY,
 ): { from: FbdNetwork; to: FbdNetwork } | undefined {
   const moving = find(from, id);
   if (!moving) return undefined;
-  if (slot && (contains(moving.block, slot.block) || !FBD_BLOCKS[moving.block.type].main)) return undefined;
+  if (slot && (contains(moving.block, slot.block) || !fbdDef(moving.block.type, library).main)) return undefined;
   const same = from.id === to.id;
   const detached = detach(from, id);
   if (!detached) return undefined;
   const target = same ? detached.network : to;
-  const placed = slot ? insertAtInput(target, slot, detached.block, false) : addRoot(target, detached.block);
+  const placed = slot ? insertAtInput(target, slot, detached.block, false, library) : addRoot(target, detached.block);
   if (!placed) return undefined;
   return { from: same ? placed : detached.network, to: placed };
 }

@@ -1,7 +1,8 @@
 // Positions of the elements, wires and insertion gaps of a rung.
 
 import type { SeriesPath } from "./edit";
-import { BOXES, type Element } from "./model";
+import { type Library, NO_LIBRARY } from "../graphical/library";
+import { type Box, type Element, boxDef } from "./model";
 
 /** Height of a contact or coil row; the wire runs at WIRE_Y. */
 export const ROW = 66;
@@ -53,8 +54,8 @@ export interface RungLayout {
   wires: Wire[];
 }
 
-export function boxRows(e: Extract<Element, { kind: "box" }>): number {
-  const def = BOXES[e.type];
+export function boxRows(e: Box, library: Library = NO_LIBRARY): number {
+  const def = boxDef(e.type, library);
   return 1 + Math.max(def.inputs.length, def.outputs.length);
 }
 
@@ -68,33 +69,33 @@ interface Size {
   h: number;
 }
 
-function measure(e: Element): Size {
+function measure(e: Element, library: Library): Size {
   switch (e.kind) {
     case "contact":
     case "coil":
       return { w: CONTACT_W, h: ROW };
     case "box":
-      return { w: BOX_W, h: WIRE_Y + (boxRows(e) - 1) * PIN_ROW + 26 };
+      return { w: BOX_W, h: WIRE_Y + (boxRows(e, library) - 1) * PIN_ROW + 26 };
     case "parallel": {
-      const sizes = e.branches.map(measureSeries);
+      const sizes = e.branches.map((b) => measureSeries(b, library));
       return { w: Math.max(...sizes.map((s) => s.w)), h: sizes.reduce((sum, s) => sum + s.h, 0) };
     }
   }
 }
 
-export function measureSeries(series: Element[]): Size {
+export function measureSeries(series: Element[], library: Library = NO_LIBRARY): Size {
   if (series.length === 0) return { w: EMPTY_GAP, h: ROW };
   let w = GAP;
   let h = ROW;
   for (const e of series) {
-    const s = measure(e);
+    const s = measure(e, library);
     w += s.w + GAP;
     h = Math.max(h, s.h);
   }
   return { w, h };
 }
 
-export function layoutRung(elements: Element[], minWidth: number): RungLayout {
+export function layoutRung(elements: Element[], minWidth: number, library: Library = NO_LIBRARY): RungLayout {
   const out: RungLayout = { width: 0, height: 0, elements: [], gaps: [], wires: [] };
 
   /** Lays out a series with its wire at y + WIRE_Y; returns its width. */
@@ -121,13 +122,13 @@ export function layoutRung(elements: Element[], minWidth: number): RungLayout {
   };
 
   const element = (e: Element, path: SeriesPath, index: number, x: number, y: number): number => {
-    const size = measure(e);
+    const size = measure(e, library);
     out.elements.push({ element: e, path, index, x, y, w: size.w, h: size.h });
     if (e.kind !== "parallel") return size.w;
     let by = y;
     const input: PowerRef = { id: e.id, side: "in" };
     const output: PowerRef = { id: e.id, side: "out" };
-    const lastWireY = y + WIRE_Y + size.h - measureSeries(e.branches[e.branches.length - 1]).h;
+    const lastWireY = y + WIRE_Y + size.h - measureSeries(e.branches[e.branches.length - 1], library).h;
     e.branches.forEach((branch, b) => {
       const bw = series(branch, [...path, index, b], x, by, input);
       const wy = by + WIRE_Y;
@@ -135,7 +136,7 @@ export function layoutRung(elements: Element[], minWidth: number): RungLayout {
         const last = branch.length > 0 ? ({ id: branch[branch.length - 1].id, side: "out" } as const) : input;
         out.wires.push({ x1: x + bw, y1: wy, x2: x + size.w, y2: wy, power: last });
       }
-      by += measureSeries(branch).h;
+      by += measureSeries(branch, library).h;
     });
     // Vertical rails joining the branches.
     out.wires.push({ x1: x, y1: y + WIRE_Y, x2: x, y2: lastWireY, power: input });
@@ -146,11 +147,11 @@ export function layoutRung(elements: Element[], minWidth: number): RungLayout {
   // Coils at the end of the rung line up on the right, as on paper.
   let at = elements.length;
   while (at > 0 && isOutput(elements[at - 1])) at--;
-  const natural = measureSeries(elements).w;
+  const natural = measureSeries(elements, library).w;
   const stretch = at > 0 && at < elements.length ? Math.max(0, minWidth - RAIL_X - natural) : 0;
 
   const width = series(elements, [], RAIL_X, 0, "rail", stretch, at);
   out.width = RAIL_X + width;
-  out.height = measureSeries(elements).h;
+  out.height = measureSeries(elements, library).h;
   return out;
 }

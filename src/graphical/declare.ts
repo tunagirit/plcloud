@@ -23,8 +23,18 @@ export const PIN_TYPES: Record<string, string> = {
 };
 
 /** `uses`: operands in the order they appear, with the type they would get. */
-export function findUndeclared(variables: Variable[], instances: string[], uses: { operand: string; type: string }[]): Variable[] {
-  const known = new Set([...variables.map((v) => v.name.trim().toLowerCase()), ...instances.map((i) => i.trim().toLowerCase())]);
+export function findUndeclared(
+  variables: Variable[],
+  instances: string[],
+  uses: { operand: string; type: string }[],
+  /** Further known names: globals, the function's own name. */
+  other: Iterable<string> = [],
+): Variable[] {
+  const known = new Set([
+    ...variables.map((v) => v.name.trim().toLowerCase()),
+    ...instances.map((i) => i.trim().toLowerCase()),
+    ...[...other].map((n) => n.trim().toLowerCase()),
+  ]);
   const found = new Map<string, Variable>();
   for (const { operand, type } of uses) {
     const name = NAME.exec(operand.trim())?.[1];
@@ -34,4 +44,9 @@ export function findUndeclared(variables: Variable[], instances: string[], uses:
     found.set(key, { name, type, initial: "", comment: "" });
   }
   return [...found.values()];
+}
+
+/** Names a block may use without declaring them. */
+export function knownNames(program: { name: string; kind?: string }, globals: Iterable<string>): string[] {
+  return [...globals, ...(program.kind === "function" ? [program.name] : [])];
 }

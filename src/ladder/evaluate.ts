@@ -6,7 +6,8 @@
 
 import type { TagValue } from "../sim/types";
 import { parseDuration } from "../sim/values";
-import { BOXES, type Element } from "./model";
+import { type Library, NO_LIBRARY } from "../graphical/library";
+import { type Element, boxDef } from "./model";
 
 export interface Flow {
   in: boolean;
@@ -64,7 +65,7 @@ function compare(op: string, a: number | undefined, b: number | undefined): bool
 }
 
 /** Power flow into and out of every element of a rung. */
-export function evaluate(elements: Element[], tags: TagLookup): Map<string, Flow> {
+export function evaluate(elements: Element[], tags: TagLookup, library: Library = NO_LIBRARY): Map<string, Flow> {
   const flows = new Map<string, Flow>();
 
   const series = (list: Element[], power: boolean): boolean => {
@@ -84,7 +85,7 @@ export function evaluate(elements: Element[], tags: TagLookup): Map<string, Flow
         out = power;
         break;
       case "box": {
-        const def = BOXES[e.type];
+        const def = boxDef(e.type, library);
         if (def.kind === "fb") out = tags.bool(`${e.instance}.${def.powerOut}`) === true;
         else if (def.kind === "cmp")
           out = power && compare(def.operator!, tags.number(e.pins.IN1 ?? ""), tags.number(e.pins.IN2 ?? ""));

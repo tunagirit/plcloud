@@ -1,15 +1,14 @@
 import { useEffect, useRef } from "react";
-import { EditorState, Compartment } from "@codemirror/state";
+import { EditorState, Compartment, type Extension } from "@codemirror/state";
 import { EditorView, keymap, hoverTooltip, type Tooltip } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { indentWithTab } from "@codemirror/commands";
-import { linter, lintGutter, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
+import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
 import { autocompletion } from "@codemirror/autocomplete";
 import { syntaxHighlighting, HighlightStyle, indentUnit } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import { structuredText, completeStructuredText } from "./st-language";
-import { checkSource } from "../sim/wasm";
-import type { Diagnostic, TagValue } from "../sim/types";
+import type { TagValue } from "../sim/types";
 import { formatValue } from "../sim/values";
 
 const highlight = HighlightStyle.define([
@@ -25,22 +24,35 @@ const highlight = HighlightStyle.define([
   { tag: t.meta, color: "var(--syntax-comment)" },
 ]);
 
+/** A problem in the document (offsets in the document). */
+export interface EditorDiagnostic {
+  from: number;
+  to: number;
+  message: string;
+}
+
 export interface EditorProps {
+  /** Which document is shown; each keeps its own undo history. */
+  docKey: string;
   value: string;
   onChange(value: string): void;
-  /** Called with the compiler's diagnostics after every check. */
-  onDiagnostics(diagnostics: Diagnostic[]): void;
+  /** Problems to underline, for the current `value`. */
+  diagnostics: EditorDiagnostic[];
   /** Live tag values for hover tooltips (while connected). */
   values: Record<string, TagValue>;
   /** Moves the cursor when this changes (e.g. clicking a problem). */
   jumpTo?: { offset: number; seq: number };
 }
 
-export function Editor({ value, onChange, onDiagnostics, values, jumpTo }: EditorProps) {
+export function Editor({ docKey, value, onChange, diagnostics, values, jumpTo }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const callbacks = useRef({ onChange, onDiagnostics });
-  callbacks.current = { onChange, onDiagnostics };
+  const callbacks = useRef({ onChange });
+  callbacks.current = { onChange };
+  /** Saved editor states of the documents not shown. */
+  const states = useRef(new Map<string, EditorState>());
+  const shown = useRef(docKey);
+  const extensions = useRef<Extension[]>([]);
   const liveValues = useRef(values);
   liveValues.current = values;
 
@@ -73,66 +85,55 @@ export function Editor({ value, onChange, onDiagnostics, values, jumpTo }: Edito
       return null;
     });
 
-    const lint = linter(
-      async (v): Promise<CmDiagnostic[]> => {
-        const source = v.state.doc.toString();
-        let diagnostics: Diagnostic[];
-        try {
-          diagnostics = await checkSource(source);
-        } catch (e) {
-          console.error(e);
-          return [];
-        }
-        if (v.state.doc.toString() !== source) return [];
-        callbacks.current.onDiagnostics(diagnostics);
-        const length = v.state.doc.length;
-        return diagnostics.map((d) => {
-          const from = Math.min(d.from, length);
-          return {
-            from,
-            to: Math.min(Math.max(d.to, from + 1), length),
-            severity: "error",
-            message: d.message,
-          };
-        });
-      },
-      { delay: 300 },
-    );
-
     const theme = new Compartment();
-    view.current = new EditorView({
-      parent: host.current!,
-      state: EditorState.create({
-        doc: value,
-        extensions: [
+    extensions.current = [
           basicSetup,
           keymap.of([indentWithTab]),
           indentUnit.of("    "),
           structuredText,
           syntaxHighlighting(highlight),
           autocompletion({ override: [completeStructuredText] }),
-          lint,
           lintGutter(),
           valueTooltip,
           theme.of(EditorView.theme({}, { dark: false })),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) callbacks.current.onChange(u.state.doc.toString());
           }),
-        ],
-      }),
+        ];
+    view.current = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({ doc: value, extensions: extensions.current }),
     });
     return () => view.current?.destroy();
     // The editor is created once; later `value` changes are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Replace the document when the value changes from outside (e.g. opening a file).
+  // Switch documents, keeping each one's state (undo history, selection).
   useEffect(() => {
     const v = view.current;
-    if (v && v.state.doc.toString() !== value) {
+    if (!v) return;
+    if (shown.current !== docKey) {
+      states.current.set(shown.current, v.state);
+      shown.current = docKey;
+      const saved = states.current.get(docKey);
+      v.setState(saved && saved.doc.toString() === value ? saved : EditorState.create({ doc: value, extensions: extensions.current }));
+    } else if (v.state.doc.toString() !== value) {
+      // Changed from outside (e.g. opening a file).
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
     }
-  }, [value]);
+  }, [docKey, value]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    const length = v.state.doc.length;
+    const list: CmDiagnostic[] = diagnostics.map((d) => {
+      const from = Math.min(Math.max(d.from, 0), length);
+      return { from, to: Math.min(Math.max(d.to, from + 1), length), severity: "error", message: d.message };
+    });
+    v.dispatch(setDiagnostics(v.state, list));
+  }, [diagnostics, docKey]);
 
   useEffect(() => {
     const v = view.current;

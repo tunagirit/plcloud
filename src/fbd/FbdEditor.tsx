@@ -33,6 +33,7 @@ import {
   layoutNetwork,
   rightPins,
 } from "./layout";
+import { type CompileContext, type Library, NO_CONTEXT } from "../graphical/library";
 import {
   FBD_BLOCKS,
   FBD_BLOCK_TYPES,
@@ -40,8 +41,10 @@ import {
   type FbdNetwork,
   type FbdProgram,
   createBlock,
+  fbdDef,
   inputName,
   newFbdNetwork,
+  normalizeFbdProgram,
   walkNetwork,
 } from "./model";
 
@@ -67,13 +70,19 @@ export interface FbdEditorProps {
   reveal?: { at: Location; seq: number };
   generated: string;
   onConvertToSt(): void;
+  /** The rest of the project: user blocks and global variables. */
+  context?: CompileContext;
 }
 
 /** Blocks with their own toolbar button; the others are in the menu. */
 const QUICK: FbdBlockType[] = ["AND", "OR", "XOR", "ASSIGN", "SET", "RESET"];
 
 export function FbdEditor(props: FbdEditorProps) {
-  const { s, program, onChange, values, problems, reveal } = props;
+  const { s, onChange, values, problems, reveal } = props;
+  const context = props.context ?? NO_CONTEXT;
+  const library = context.library;
+  // User blocks get inputs matching their current interface; edits start from that.
+  const program = useMemo(() => normalizeFbdProgram(props.program, library), [props.program, library]);
   const [selection, setSelection] = useState<Selection>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [showSt, setShowSt] = useState(false);
@@ -81,18 +90,19 @@ export function FbdEditor(props: FbdEditorProps) {
 
   const tags = useMemo(() => (values ? new TagLookup(values) : null), [values]);
   const problemsById = useMemo(() => groupProblems(problems), [problems]);
-  const missing = useMemo(() => undeclaredFbd(program), [program]);
+  const missing = useMemo(() => undeclaredFbd(program, context), [program, context]);
 
   const suggestions = useMemo(() => {
     const names = program.variables.map((v) => v.name).filter(Boolean);
     for (const network of program.networks) {
       walkNetwork(network, (b) => {
-        const def = FBD_BLOCKS[b.type];
-        if (def.kind === "fb" && b.instance) for (const pin of [def.main!, ...def.extra]) names.push(`${b.instance}.${pin}`);
+        const def = fbdDef(b.type, library);
+        if (def.kind === "fb" && b.instance)
+          for (const pin of [...(def.main ? [def.main] : []), ...def.extra]) names.push(`${b.instance}.${pin}`);
       });
     }
     return [...new Set(names)];
-  }, [program]);
+  }, [program, library]);
 
   const setNetwork = (index: number, network: FbdNetwork, merge?: string) => {
     const networks = program.networks.slice();
@@ -100,7 +110,7 @@ export function FbdEditor(props: FbdEditorProps) {
     onChange({ ...program, networks }, merge);
   };
 
-  function insert(type: FbdBlockType, at?: Selection) {
+  function insert(type: string, at?: Selection) {
     const target = at ?? selection;
     if (program.networks.length === 0) {
       onChange({ ...program, networks: [newFbdNetwork()] });
@@ -108,10 +118,10 @@ export function FbdEditor(props: FbdEditorProps) {
     }
     const net = target ? target.net : program.networks.length - 1;
     const network = program.networks[net];
-    const block = createBlock(type);
+    const block = createBlock(type, library);
     let next: FbdNetwork | undefined;
-    if (target?.kind === "slot") next = insertAtInput(network, { block: target.block, index: target.index }, block);
-    else if (target?.kind === "block") next = insertAfter(network, target.id, block);
+    if (target?.kind === "slot") next = insertAtInput(network, { block: target.block, index: target.index }, block, true, library);
+    else if (target?.kind === "block") next = insertAfter(network, target.id, block, library);
     next ??= addRoot(network, block);
     setNetwork(net, next);
     setSelection({ kind: "block", net, id: block.id });
@@ -133,7 +143,7 @@ export function FbdEditor(props: FbdEditorProps) {
     return find(program.networks[selection.net], id)?.block;
   })();
   const canNegate = selection?.kind === "slot";
-  const canAddInput = !!selectedBlock && FBD_BLOCKS[selectedBlock.type].kind === "logic";
+  const canAddInput = !!selectedBlock && fbdDef(selectedBlock.type).kind === "logic";
 
   function negate() {
     if (selection?.kind !== "slot") return;
@@ -153,7 +163,7 @@ export function FbdEditor(props: FbdEditorProps) {
   function drop(e: DragEvent, net: number, slot: Slot | null) {
     e.preventDefault();
     e.stopPropagation();
-    const type = e.dataTransfer.getData(DRAG_NEW) as FbdBlockType;
+    const type = e.dataTransfer.getData(DRAG_NEW);
     if (type) {
       insert(type, slot ? { kind: "slot", net, ...slot } : { kind: "network", net });
       return;
@@ -161,7 +171,7 @@ export function FbdEditor(props: FbdEditorProps) {
     const raw = e.dataTransfer.getData(DRAG_MOVE);
     if (!raw) return;
     const moving = JSON.parse(raw) as { net: number; id: string };
-    const result = moveBlock(program.networks[moving.net], program.networks[net], moving.id, slot);
+    const result = moveBlock(program.networks[moving.net], program.networks[net], moving.id, slot, library);
     if (!result) return;
     const networks = program.networks.slice();
     networks[moving.net] = result.from;
@@ -207,17 +217,30 @@ export function FbdEditor(props: FbdEditorProps) {
           aria-label={s.boxes}
           value=""
           onChange={(e) => {
-            if (e.target.value) insert(e.target.value as FbdBlockType);
+            if (e.target.value) insert(e.target.value);
           }}
         >
           <option value="" disabled>
             {s.boxes} ▾
           </option>
-          {FBD_BLOCK_TYPES.filter((t) => !QUICK.includes(t)).map((type) => (
-            <option key={type} value={type}>
-              {FBD_BLOCKS[type].title} – {s.boxHints[type]}
-            </option>
-          ))}
+          <optgroup label={s.standardBlocks}>
+            {FBD_BLOCK_TYPES.filter((t) => !QUICK.includes(t)).map((type) => (
+              <option key={type} value={type}>
+                {FBD_BLOCKS[type].title} – {s.boxHints[type]}
+              </option>
+            ))}
+          </optgroup>
+          {library.size > 0 && (
+            <optgroup label={s.projectBlocks}>
+              {[...library.values()]
+                .filter((b) => b.name.toLowerCase() !== program.name.trim().toLowerCase())
+                .map((b) => (
+                  <option key={b.name} value={b.name}>
+                    {b.name} – {b.kind === "function_block" ? s.kindFb : s.kindFc}
+                  </option>
+                ))}
+            </optgroup>
+          )}
         </select>
         <span className="sep" />
         <button disabled={!canNegate} onClick={negate} title={s.negateHint}>
@@ -274,6 +297,7 @@ export function FbdEditor(props: FbdEditorProps) {
               selection={selection?.net === ni ? selection : null}
               focusId={focusId}
               tags={tags}
+              library={library}
               problems={problemsById}
               onChange={(n, merge) => setNetwork(ni, n, merge)}
               onSelect={setSelection}
@@ -310,6 +334,7 @@ interface NetworkProps {
   selection: Selection;
   focusId: string | null;
   tags: TagLookup | null;
+  library: Library;
   problems: Map<string, string[]>;
   onChange(network: FbdNetwork, merge?: string): void;
   onSelect(selection: Selection): void;
@@ -332,9 +357,9 @@ function liveText(v: Live): string | null {
 }
 
 const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
-  const { s, index, network, selection, tags, problems } = props;
-  const layout: FbdLayout = useMemo(() => layoutNetwork(network), [network]);
-  const live: FbdValues | null = useMemo(() => (tags ? evaluateFbd(network, tags) : null), [network, tags]);
+  const { s, index, network, selection, tags, problems, library } = props;
+  const layout: FbdLayout = useMemo(() => layoutNetwork(network, library), [network, library]);
+  const live: FbdValues | null = useMemo(() => (tags ? evaluateFbd(network, tags, library) : null), [network, tags, library]);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const problem = problems.get(`net:${index}`);
   const empty = network.roots.length === 0;
@@ -390,7 +415,7 @@ const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
             />
           ))}
           {layout.blocks.map((p) => (
-            <BlockShape key={p.block.id} placed={p} live={live} />
+            <BlockShape key={p.block.id} placed={p} live={live} library={library} />
           ))}
         </svg>
         {layout.operands.map((o) => {
@@ -406,8 +431,8 @@ const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
                 className={`fbd-operand${slotSelected(o.block, o.index) ? " selected" : ""}${dragOver === key ? " drag-over" : ""}`}
                 style={{ left: o.x, top: o.y - 11, width: OPERAND_W - 6 }}
                 value={input.source.text}
-                placeholder={FBD_BLOCKS[block.type].optional.includes(inputName(block, o.index)) ? "" : "??"}
-                label={inputName(block, o.index)}
+                placeholder={fbdDef(block.type, library).optional.includes(inputName(block, o.index, library)) ? "" : "??"}
+                label={inputName(block, o.index, library)}
                 onChange={(text) =>
                   props.onChange(
                     setInput(network, { block: o.block, index: o.index }, (i) => ({ ...i, source: { kind: "operand", text } })),
@@ -436,7 +461,7 @@ const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
                 className="fbd-operand fbd-output"
                 style={{ left: o.x, top: o.y - 11, width: OUT_W - 6 }}
                 value={operand}
-                placeholder={o.pin === "OUT" && FBD_BLOCKS[block.type].kind === "op" ? "??" : ""}
+                placeholder={o.pin === "OUT" && fbdDef(block.type).kind === "op" ? "??" : ""}
                 label={o.pin}
                 onChange={(text) => edit(o.block, (b) => void (b.outputs = { ...b.outputs, [o.pin]: text }), `out:${o.block}:${o.pin}`)}
               />
@@ -449,7 +474,7 @@ const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
           );
         })}
         {layout.blocks.map((p) => {
-          const def = FBD_BLOCKS[p.block.type];
+          const def = fbdDef(p.block.type, library);
           const selected = selection?.kind === "block" && selection.id === p.block.id;
           const blockProblem = problems.get(p.block.id);
           const label = def.kind === "fb" ? "instance" : def.kind === "assign" ? "operand" : null;
@@ -458,7 +483,7 @@ const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
               <div
                 className={`fbd-block${selected ? " selected" : ""}${blockProblem ? " invalid" : ""}`}
                 data-id={p.block.id}
-                title={blockProblem?.join("\n") ?? s.boxHints[p.block.type]}
+                title={blockProblem?.join("\n") ?? (s.boxHints as Record<string, string>)[p.block.type] ?? def.title}
                 style={{ left: p.x, top: p.y + LABEL_H, width: BLOCK_W, height: p.boxH }}
                 draggable
                 onDragStart={(e) => {
@@ -477,7 +502,7 @@ const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
                     key={i}
                     className={`fbd-pin-hit${slotSelected(p.block.id, i) ? " selected" : ""}${dragOver === `${p.block.id}:${i}` ? " drag-over" : ""}`}
                     style={{ left: p.x - 10, top: p.pins[i] - 9, width: 34 }}
-                    title={inputName(p.block, i)}
+                    title={inputName(p.block, i, library)}
                     onClick={(e) => {
                       e.stopPropagation();
                       selectSlot(p.block.id, i);
@@ -510,12 +535,12 @@ const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
   );
 });
 
-function BlockShape({ placed, live }: { placed: PlacedBlock; live: FbdValues | null }) {
+function BlockShape({ placed, live, library }: { placed: PlacedBlock; live: FbdValues | null; library: Library }) {
   const { block, x, y, boxH, pins, root } = placed;
-  const def = FBD_BLOCKS[block.type];
+  const def = fbdDef(block.type, library);
   const top = y + LABEL_H;
   const out = live?.outputs.get(block.id);
-  const right = rightPins(block, root);
+  const right = rightPins(block, root, library);
   const rowY = (row: number) => top + HEADER + row * PIN_H + PIN_H / 2;
   const isAssign = def.kind === "assign";
   return (
@@ -528,7 +553,7 @@ function BlockShape({ placed, live }: { placed: PlacedBlock; live: FbdValues | n
         <Fragment key={i}>
           {!isAssign && (
             <text className="ld-pin-label" x={x + 5} y={pins[i] + 4}>
-              {def.kind === "logic" ? "" : inputName(block, i)}
+              {def.kind === "logic" ? "" : inputName(block, i, library)}
             </text>
           )}
           {input.negated && <circle className="fbd-negation" cx={x - 4} cy={pins[i]} r={4} />}

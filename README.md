@@ -40,7 +40,8 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 - [x] ⚙️ ST compiler (built in [PLCloudSim](https://github.com/tunagirit/plcloudsim), shared via WebAssembly)
 - [x] 🧪 Software PLC simulator, in the browser or as a native app
 - [x] 📊 Watch table: live values, modify and force variables, live values on hover
-- [ ] 🗂️ Projects with several files, hardware configuration and tag tables
+- [x] 🗂️ Projects: program, function blocks and functions in ST, LAD or FBD, with PLC tags
+- [ ] 🔧 Hardware configuration
 - [x] 🖥️ Desktop app (Tauri)
 - [x] 🪜 Ladder (LAD) editor with live power flow
 - [x] 🧩 Function Block Diagram (FBD) editor
@@ -64,11 +65,13 @@ npm run sim
 npm run dev
 ```
 
-Write your program, press **⬇ Download**, then **▶ Start**. Click a BOOL value in the watch table to toggle it, or type a value and press Enter. **F** forces a value.
+Everything you write is one **project**: the tree on the left lists its blocks, one program (PRG) plus any number of function blocks (FB) and functions (FC), each in ST, LAD or FBD, and the global **PLC tags**. *Examples → Conveyor line* shows a function block in ladder and a function in ST, both used by a program in FBD. Write your program, press **⬇ Download**, then **▶ Start**. Click a BOOL value in the watch table to toggle it, or type a value and press Enter. **F** forces a value.
 
-For a ladder diagram, open the **LAD** tab (or *Examples → Ladder*). Click a wire, then pick a contact, coil or box from the toolbar, or drag it onto a wire. **⑂ Branch** puts a parallel branch around the selected elements (Shift+click selects several). While the PLC runs, the rungs show the power flow: green where there is power, blue dashed where there is none. Ladder programs are saved as readable `.lad.json` files; see [docs/ladder.md](docs/ladder.md).
+For a ladder diagram, add a block in LAD (**+ Block**) or pick *Examples → Ladder*. Click a wire, then pick a contact, coil or box from the toolbar, or drag it onto a wire. **⑂ Branch** puts a parallel branch around the selected elements (Shift+click selects several). While the PLC runs, the rungs show the power flow: green where there is power, blue dashed where there is none. Ladder programs are saved as readable `.lad.json` files; see [docs/ladder.md](docs/ladder.md).
 
-The **FBD** tab works the same way with blocks: click an input, then `&`, `≥1`, `=`, a timer or any other block, and it is put on that input. The editor lays the blocks out by itself. **○ Negate** negates an input, **+ Input** adds one to AND/OR/XOR. FBD programs are saved as `.fbd.json`; see [docs/fbd.md](docs/fbd.md).
+**FBD** works the same way with blocks: click an input, then `&`, `≥1`, `=`, a timer or any other block, and it is put on that input. The editor lays the blocks out by itself. **○ Negate** negates an input, **+ Input** adds one to AND/OR/XOR. FBD programs are saved as `.fbd.json`; see [docs/fbd.md](docs/fbd.md).
+
+Your own function blocks and functions appear in the **Box** menu of LAD and FBD under *Project blocks*, with their inputs and outputs. To monitor a function block, open it and pick the instance (e.g. `M1`) at the top right. Projects are saved as one `.plcproj.json` file; a single `.st`, `.lad.json` or `.fbd.json` file opened with **Open** is added to the project. See [docs/projects.md](docs/projects.md).
 
 To use the native simulator instead of the one in the browser, start it and choose *PLCloudSim on this computer*:
 
@@ -103,7 +106,7 @@ Pushing a `v*` tag builds installers for Windows, macOS and Linux on GitHub Acti
              └────── PLCloudSim (Rust): compiler + virtual PLC ───────┘
 ```
 
-The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. Ladder and FBD programs are translated to Structured Text in PLCloud (*Show ST* shows the result), so they run on the same compiler and simulator.
+The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. Ladder and FBD blocks are translated to Structured Text in PLCloud (*Show ST* shows the result), and the whole project is compiled as one source, so every language runs on the same compiler and simulator.
 
 ### 🤝 Contributing
 
@@ -141,7 +144,8 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 - [x] ⚙️ ST derleyicisi ([PLCloudSim](https://github.com/tunagirit/plcloudsim) içinde yazılır, WebAssembly ile paylaşılır)
 - [x] 🧪 Tarayıcıda veya yerel uygulama olarak çalışan yazılımsal PLC simülatörü
 - [x] 📊 İzleme tablosu: canlı değerler, değişken değiştirme ve zorlama (force), üzerine gelince canlı değer
-- [ ] 🗂️ Birden çok dosyalı projeler, donanım konfigürasyonu ve tag tabloları
+- [x] 🗂️ Projeler: ST, LAD veya FBD ile program, fonksiyon blokları ve fonksiyonlar, PLC tag'leri
+- [ ] 🔧 Donanım konfigürasyonu
 - [x] 🖥️ Masaüstü uygulaması (Tauri)
 - [x] 🪜 Canlı enerji akışı gösteren Ladder (LAD) editörü
 - [x] 🧩 Function Block Diagram (FBD) editörü
@@ -165,11 +169,13 @@ npm run sim
 npm run dev
 ```
 
-Programınızı yazın, **⬇ Yükle**'ye ve ardından **▶ Başlat**'a basın. İzleme tablosunda bir BOOL değere tıklayarak değiştirebilir veya bir değer yazıp Enter'a basabilirsiniz. **F** değeri zorlar (force).
+Yazdığınız her şey bir **proje**dir: soldaki ağaç blokları listeler; bir program (PRG), istediğiniz kadar fonksiyon bloğu (FB) ve fonksiyon (FC), her biri ST, LAD veya FBD ile, bir de global **PLC tag'leri**. *Örnekler → Conveyor line* ladder ile yazılmış bir fonksiyon bloğunu ve ST ile yazılmış bir fonksiyonu, FBD ile yazılmış bir programda kullanır. Programınızı yazın, **⬇ Yükle**'ye ve ardından **▶ Başlat**'a basın. İzleme tablosunda bir BOOL değere tıklayarak değiştirebilir veya bir değer yazıp Enter'a basabilirsiniz. **F** değeri zorlar (force).
 
-Ladder diyagramı için **LAD** sekmesini açın (ya da *Örnekler → Ladder*). Bir tele tıklayın, ardından araç çubuğundan bir kontak, bobin veya kutu seçin ya da onu bir telin üzerine sürükleyin. **⑂ Dal** seçili elemanların etrafına paralel bir dal ekler (Shift+tık ile birden fazla eleman seçilir). PLC çalışırken network'ler enerji akışını gösterir: enerji olan yerler yeşil, olmayan yerler mavi kesikli çizgidir. Ladder programları okunabilir `.lad.json` dosyaları olarak kaydedilir; ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında.
+Ladder diyagramı için LAD dilinde bir blok ekleyin (**+ Blok**) ya da *Örnekler → Ladder*'ı seçin. Bir tele tıklayın, ardından araç çubuğundan bir kontak, bobin veya kutu seçin ya da onu bir telin üzerine sürükleyin. **⑂ Dal** seçili elemanların etrafına paralel bir dal ekler (Shift+tık ile birden fazla eleman seçilir). PLC çalışırken network'ler enerji akışını gösterir: enerji olan yerler yeşil, olmayan yerler mavi kesikli çizgidir. Ladder programları okunabilir `.lad.json` dosyaları olarak kaydedilir; ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında.
 
-**FBD** sekmesi bloklarla aynı şekilde çalışır: bir girişe tıklayın, ardından `&`, `≥1`, `=`, bir zamanlayıcı ya da başka bir blok seçin; blok o girişe yerleşir. Blokları editör kendisi yerleştirir. **○ Tersle** bir girişi tersler, **+ Giriş** AND/OR/XOR'a giriş ekler. FBD programları `.fbd.json` olarak kaydedilir; ayrıntılar [docs/fbd.md](docs/fbd.md) dosyasında.
+**FBD** bloklarla aynı şekilde çalışır: bir girişe tıklayın, ardından `&`, `≥1`, `=`, bir zamanlayıcı ya da başka bir blok seçin; blok o girişe yerleşir. Blokları editör kendisi yerleştirir. **○ Tersle** bir girişi tersler, **+ Giriş** AND/OR/XOR'a giriş ekler. FBD programları `.fbd.json` olarak kaydedilir; ayrıntılar [docs/fbd.md](docs/fbd.md) dosyasında.
+
+Kendi fonksiyon bloklarınız ve fonksiyonlarınız, LAD ve FBD'nin **Kutu** menüsünde *Proje blokları* altında girişleri ve çıkışlarıyla görünür. Bir fonksiyon bloğunu izlemek için onu açın ve sağ üstten instance'ı (ör. `M1`) seçin. Projeler tek bir `.plcproj.json` dosyası olarak kaydedilir; **Aç** ile açılan tek bir `.st`, `.lad.json` veya `.fbd.json` dosyası projeye eklenir. Ayrıntılar [docs/projects.md](docs/projects.md) dosyasında.
 
 Tarayıcıdaki yerine yerel simülatörü kullanmak için onu başlatın ve *Bu bilgisayardaki PLCloudSim* seçeneğini seçin:
 
@@ -191,7 +197,7 @@ npm run tauri build    # kurulum dosyaları src-tauri/target/release/bundle/ iç
 
 Bir `v*` etiketi gönderildiğinde GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derleyip taslak bir sürüme ekler. Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
 
-Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder ve FBD programları PLCloud içinde Structured Text'e çevrilir (*ST'yi göster* ile sonucu görebilirsiniz), böylece aynı derleyici ve simülatörde çalışır.
+Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder ve FBD blokları PLCloud içinde Structured Text'e çevrilir (*ST'yi göster* ile sonucu görebilirsiniz) ve projenin tamamı tek bir kaynak olarak derlenir; böylece her dil aynı derleyici ve simülatörde çalışır.
 
 ### 🤝 Katkıda Bulunma
 

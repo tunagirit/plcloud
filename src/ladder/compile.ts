@@ -18,7 +18,8 @@ import {
   render,
   sanitizeComment,
 } from "../graphical/codegen";
-import { BOXES, type Element, type LadderProgram, hasSideEffects, walk } from "./model";
+import { type CompileContext, NO_CONTEXT, RESULT_PIN } from "../graphical/library";
+import { type Box, type Element, type LadderProgram, boxDef, hasInstance, hasSideEffects, walk } from "./model";
 
 export { GENERATED_PREFIX, mapDiagnostics, type Location } from "../graphical/codegen";
 export type LadderProblem = Problem;
@@ -68,19 +69,23 @@ function not(e: Expr): Expr {
   return { parts: [{ text: "NOT " }, ...inner], prec: "atom", stable: false };
 }
 
-export function compileLadder(program: LadderProgram): CompiledLadder {
+export function compileLadder(program: LadderProgram, context: CompileContext = NO_CONTEXT): CompiledLadder {
   const problems: Problem[] = [];
-  const decls = new Declarations(program, problems);
+  const decls = new Declarations(program, problems, context);
+  const isFunction = decls.kind === "function";
 
   program.networks.forEach((network, ni) => {
     walk(network.elements, (e) => {
       const at: Location = { kind: "element", network: ni, id: e.id };
       if (e.kind === "contact" || e.kind === "coil") {
         if (!e.operand.trim()) problems.push({ at, message: "operand missing" });
+        if (isFunction && e.kind === "contact" && (e.type === "pos" || e.type === "neg"))
+          problems.push({ at, message: "edge detection needs memory, which a function doesn't have: use a function block" });
       } else if (e.kind === "box") {
-        const def = BOXES[e.type];
-        if (def.kind === "fb") decls.instance(e.instance, e.type, at);
-        if (def.kind !== "fb") {
+        const def = boxDef(e.type, context.library);
+        if (hasInstance(def)) decls.instance(e.instance, def.title, at);
+        if (def.kind === "call" && !def.user) problems.push({ at, message: `unknown block '${e.type}'` });
+        if (def.kind === "op" || def.kind === "cmp") {
           for (const pin of [...def.inputs, ...def.outputs]) {
             if (!e.pins[pin]?.trim()) problems.push({ at, message: `${def.title}: ${pin} missing` });
           }
@@ -158,13 +163,13 @@ export function compileLadder(program: LadderProgram): CompiledLadder {
       }
     };
 
-    const pin = (e: Extract<Element, { kind: "box" }>, name: string): Part => ({
+    const pin = (e: Box, name: string): Part => ({
       text: e.pins[name]?.trim() ?? "",
       id: e.id,
     });
 
-    const box = (e: Extract<Element, { kind: "box" }>, power: Expr, at: Location, used: boolean): Expr => {
-      const def = BOXES[e.type];
+    const box = (e: Box, power: Expr, at: Location, used: boolean): Expr => {
+      const def = boxDef(e.type, context.library);
       if (def.kind === "cmp") {
         const a = operand(e.pins.IN1 ?? "", e.id);
         const b = operand(e.pins.IN2 ?? "", e.id);
@@ -180,6 +185,26 @@ export function compileLadder(program: LadderProgram): CompiledLadder {
             ? [pin(e, "IN")]
             : [...operand(e.pins.IN1 ?? "", e.id).parts, { text: ` ${def.operator} ` }, ...operand(e.pins.IN2 ?? "", e.id).parts];
         body.line(at, "    IF ", ...p.parts, " THEN ", result, " := ", ...value, "; END_IF;");
+        return p;
+      }
+      if (def.kind === "call") {
+        // Called while EN is TRUE; ENO passes the power on.
+        const p = used ? stable(power, at) : power;
+        const user = def.user;
+        if (!user) return p;
+        const args: Part[] = [];
+        const arg = (name: string, op: string) => {
+          const value = e.pins[name]?.trim();
+          if (value) args.push({ text: `${args.length ? ", " : ""}${name} ${op} ` }, { text: value, id: e.id });
+        };
+        for (const input of user.inputs) arg(input.name, ":=");
+        for (const output of user.outputs) arg(output.name, "=>");
+        const result = e.pins[RESULT_PIN]?.trim();
+        const callee: Part[] =
+          user.kind === "function_block" ? [{ text: e.instance.trim(), id: e.id }] : [{ text: user.name, id: e.id }];
+        const call: Part[] = [...(result ? [{ text: result, id: e.id }, { text: " := " }] : []), ...callee, { text: "(" }, ...args, { text: ");" }];
+        if (isTrue(p)) body.line(at, "    ", ...call);
+        else body.line(at, "    IF ", ...p.parts, " THEN ", ...call, " END_IF;");
         return p;
       }
       // A call reads its inputs before it changes anything.

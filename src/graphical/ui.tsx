@@ -1,8 +1,9 @@
 // Parts shared by the ladder and FBD editors.
 
-import { type CSSProperties, type InputHTMLAttributes, type RefObject, useEffect, useRef } from "react";
+import { type CSSProperties, type InputHTMLAttributes, type ReactNode, type RefObject, useEffect, useRef } from "react";
 import type { Strings } from "../i18n/strings";
-import type { GraphicalProgram, Location, Problem } from "./codegen";
+import type { GraphicalProgram, Location, Problem, Variable } from "./codegen";
+import type { BlockKind, Section } from "./library";
 
 export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -144,12 +145,15 @@ export function ProgramHeader<P extends GraphicalProgram>({
   missing: number;
   onDeclare(): void;
 }) {
-  const setVar = (index: number, field: "name" | "type" | "initial" | "comment", value: string) => {
-    const variables = program.variables.slice();
-    variables[index] = { ...variables[index], [field]: value };
-    onChange({ ...program, variables }, `var:${index}:${field}`);
-  };
   const programProblem = problems.get("program");
+  const kind = program.kind ?? "program";
+  const setKind = (k: BlockKind) => {
+    const next: P = { ...program, kind: k === "program" ? undefined : k };
+    if (k === "function") next.returnType = program.returnType ?? "BOOL";
+    else delete next.returnType;
+    if (k === "program") next.variables = program.variables.map((v) => (v.section === "input" || v.section === "output" ? { ...v, section: undefined } : v));
+    onChange(next);
+  };
   return (
     <section className="ld-program">
       <div className="ld-program-row">
@@ -162,6 +166,26 @@ export function ProgramHeader<P extends GraphicalProgram>({
             onChange={(e) => onChange({ ...program, name: e.target.value }, "name")}
           />
         </label>
+        <label>
+          {s.blockKind}
+          <select value={kind} onChange={(e) => setKind(e.target.value as BlockKind)}>
+            <option value="program">{s.kindProgram}</option>
+            <option value="function_block">{s.kindFb}</option>
+            <option value="function">{s.kindFc}</option>
+          </select>
+        </label>
+        {kind === "function" && (
+          <label title={s.returnTypeHint}>
+            {s.returnType}
+            <input
+              className="ld-return-type"
+              list="ld-types"
+              value={program.returnType ?? ""}
+              placeholder="VOID"
+              onChange={(e) => onChange({ ...program, returnType: e.target.value }, "returnType")}
+            />
+          </label>
+        )}
         <input
           className="ld-program-comment"
           placeholder={s.commentPlaceholder}
@@ -169,74 +193,134 @@ export function ProgramHeader<P extends GraphicalProgram>({
           onChange={(e) => onChange({ ...program, comment: e.target.value }, "comment")}
         />
       </div>
-      <details className="ld-vars" open>
-        <summary>
-          {s.variables} <span className="ld-count">({program.variables.length})</span>
-        </summary>
-        <datalist id="ld-types">
-          {TYPES.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
-        <table>
-          <thead>
-            <tr>
-              <th>{s.name}</th>
-              <th>{s.type}</th>
-              <th>{s.initialValue}</th>
-              <th>{s.comment}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {program.variables.map((v, i) => {
-              const problem = problems.get(`var:${i}`);
-              return (
-                <tr key={i} data-variable={i} className={problem ? "invalid" : undefined} title={problem?.join("\n")}>
-                  <td>
-                    <input aria-label={s.name} value={v.name} onChange={(e) => setVar(i, "name", e.target.value)} />
-                  </td>
-                  <td>
-                    <input aria-label={s.type} list="ld-types" value={v.type} onChange={(e) => setVar(i, "type", e.target.value)} />
-                  </td>
-                  <td>
-                    <input aria-label={s.initialValue} value={v.initial} onChange={(e) => setVar(i, "initial", e.target.value)} />
-                  </td>
-                  <td>
-                    <input aria-label={s.comment} value={v.comment} onChange={(e) => setVar(i, "comment", e.target.value)} />
-                  </td>
-                  <td>
-                    <button
-                      className="small"
-                      title={s.deleteVariable}
-                      aria-label={s.deleteVariable}
-                      onClick={() => onChange({ ...program, variables: program.variables.filter((_, k) => k !== i) })}
-                    >
-                      ✕
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <div className="ld-vars-actions">
-          <button
-            className="small"
-            onClick={() =>
-              onChange({ ...program, variables: [...program.variables, { name: "", type: "BOOL", initial: "", comment: "" }] })
-            }
-          >
-            {s.addVariable}
-          </button>
-          {missing > 0 && (
+      <VariableTable
+        s={s}
+        title={s.variables}
+        variables={program.variables}
+        sections={kind === "program" ? s.sectionsProgram : s.sections}
+        problems={problems}
+        problemKey="var"
+        onChange={(variables, merge) => onChange({ ...program, variables }, merge)}
+        actions={
+          missing > 0 && (
             <button className="small primary" onClick={onDeclare}>
               {s.declareMissing(missing)}
             </button>
-          )}
-        </div>
-      </details>
+          )
+        }
+      />
     </section>
+  );
+}
+
+/** Table of variables; with `sections`, each has a section column. */
+export function VariableTable({
+  s,
+  title,
+  variables,
+  sections,
+  problems,
+  problemKey,
+  onChange,
+  actions,
+  addLabel,
+}: {
+  s: Strings;
+  title: string;
+  variables: Variable[];
+  /** Section names by key; omitted: no section column. */
+  sections?: Record<string, string>;
+  problems: Map<string, string[]>;
+  /** Problems are looked up as `<key>:<index>`. */
+  problemKey: string;
+  onChange(variables: Variable[], merge?: string): void;
+  actions?: ReactNode;
+  addLabel?: string;
+}) {
+  const setVar = (index: number, field: "name" | "type" | "initial" | "comment", value: string) => {
+    const next = variables.slice();
+    next[index] = { ...next[index], [field]: value };
+    onChange(next, `${problemKey}:${index}:${field}`);
+  };
+  const setSection = (index: number, section: string) => {
+    const next = variables.slice();
+    const { section: _old, ...rest } = next[index];
+    next[index] = section === "var" ? rest : { ...rest, section: section as Section };
+    onChange(next);
+  };
+  return (
+    <details className="ld-vars" open>
+      <summary>
+        {title} <span className="ld-count">({variables.length})</span>
+      </summary>
+      <datalist id="ld-types">
+        {TYPES.map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
+      <table>
+        <thead>
+          <tr>
+            <th>{s.name}</th>
+            {sections && <th>{s.section}</th>}
+            <th>{s.type}</th>
+            <th>{s.initialValue}</th>
+            <th>{s.comment}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {variables.map((v, i) => {
+            const problem = problems.get(`${problemKey}:${i}`);
+            const section = v.section ?? "var";
+            return (
+              <tr key={i} data-variable={i} className={problem ? "invalid" : undefined} title={problem?.join("\n")}>
+                <td>
+                  <input aria-label={s.name} value={v.name} onChange={(e) => setVar(i, "name", e.target.value)} />
+                </td>
+                {sections && (
+                  <td>
+                    <select aria-label={s.section} value={section} onChange={(e) => setSection(i, e.target.value)}>
+                      {Object.entries(sections).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                      {!(section in sections) && <option value={section}>{s.sections[section] ?? section}</option>}
+                    </select>
+                  </td>
+                )}
+                <td>
+                  <input aria-label={s.type} list="ld-types" value={v.type} onChange={(e) => setVar(i, "type", e.target.value)} />
+                </td>
+                <td>
+                  <input aria-label={s.initialValue} value={v.initial} onChange={(e) => setVar(i, "initial", e.target.value)} />
+                </td>
+                <td>
+                  <input aria-label={s.comment} value={v.comment} onChange={(e) => setVar(i, "comment", e.target.value)} />
+                </td>
+                <td>
+                  <button
+                    className="small"
+                    title={s.deleteVariable}
+                    aria-label={s.deleteVariable}
+                    onClick={() => onChange(variables.filter((_, k) => k !== i))}
+                  >
+                    ✕
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="ld-vars-actions">
+        <button className="small" onClick={() => onChange([...variables, { name: "", type: "BOOL", initial: "", comment: "" }])}>
+          {addLabel ?? s.addVariable}
+        </button>
+        {actions}
+      </div>
+    </details>
   );
 }
 

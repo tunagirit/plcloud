@@ -48,3 +48,24 @@ export interface MonitorUpdate {
 }
 
 export const PROTOCOL_VERSION = "0.1";
+
+/** Units, types and globals declared in ST (PLCloudSim's `outline`). */
+export interface Outline {
+  units: {
+    kind: "program" | "function" | "function_block";
+    name: string;
+    returnType: string | null;
+    from: number;
+    to: number;
+    variables: OutlineVariable[];
+  }[];
+  types: string[];
+  globals: OutlineVariable[];
+}
+
+export interface OutlineVariable {
+  name: string;
+  type: string;
+  section: "var" | "input" | "output" | "in_out" | "temp" | "global";
+  constant: boolean;
+}

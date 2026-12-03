@@ -6,6 +6,10 @@
 // is TRUE, a coil assigns it and passes it on, a box gets it on its first
 // input (IN, CU, EN, ...) and passes on its first output (Q, ENO, ...).
 
+import { type BlockInterface, type Library, NO_LIBRARY, RESULT_PIN, lookup } from "../graphical/library";
+import type { BlockKind } from "../graphical/library";
+import { type Variable, parseVariable } from "../graphical/codegen";
+
 export type ContactType = "no" | "nc" | "pos" | "neg";
 export type CoilType = "out" | "neg" | "set" | "reset";
 
@@ -26,7 +30,8 @@ export interface Coil {
 export interface Box {
   kind: "box";
   id: string;
-  type: BoxType;
+  /** A standard box (BoxType) or the name of a user function block or function. */
+  type: string;
   /** Instance name for function blocks (TON, CTU, ...). */
   instance: string;
   /** Operands of the inputs and outputs other than the power pins. */
@@ -49,25 +54,25 @@ export interface Network {
   elements: Element[];
 }
 
-export interface Variable {
-  name: string;
-  type: string;
-  initial: string;
-  comment: string;
-}
+export type { Variable };
 
 export interface LadderProgram {
   format: "plcloud-ladder";
   version: 1;
   name: string;
+  kind?: BlockKind;
+  returnType?: string;
   comment: string;
   variables: Variable[];
   networks: Network[];
 }
 
 export interface BoxDef {
-  /** fb: function block with an instance; op: operation run while EN is TRUE; cmp: comparison. */
-  kind: "fb" | "op" | "cmp";
+  /**
+   * fb: function block with an instance; op: operation run while EN is TRUE;
+   * cmp: comparison; call: the user's function block or function, called while EN is TRUE.
+   */
+  kind: "fb" | "op" | "cmp" | "call";
   /** Text shown in the box. */
   title: string;
   /** Pin that receives the power flow ("" for comparisons). */
@@ -78,6 +83,8 @@ export interface BoxDef {
   outputs: string[];
   /** ST operator of `op` and `cmp` boxes. */
   operator?: string;
+  /** Interface of a `call` box; missing if the block doesn't exist. */
+  user?: BlockInterface;
 }
 
 const timer = (title: string): BoxDef => ({
@@ -135,8 +142,27 @@ export const BOXES: Record<BoxType, BoxDef> = {
 
 export const BOX_TYPES = Object.keys(BOXES) as BoxType[];
 
-export function boxDef(type: BoxType): BoxDef {
-  return BOXES[type];
+export function isBoxType(type: string): type is BoxType {
+  return Object.hasOwn(BOXES, type);
+}
+
+/** The box of a standard or user type; an unknown type gives a `call` box without `user`. */
+export function boxDef(type: string, library: Library = NO_LIBRARY): BoxDef {
+  if (isBoxType(type)) return BOXES[type];
+  const user = lookup(library, type);
+  const base = { kind: "call" as const, title: user?.name ?? type, powerIn: "EN", powerOut: "ENO" };
+  if (!user) return { ...base, inputs: [], outputs: [] };
+  return {
+    ...base,
+    inputs: user.inputs.map((p) => p.name),
+    outputs: [...(user.returnType ? [RESULT_PIN] : []), ...user.outputs.map((p) => p.name)],
+    user,
+  };
+}
+
+/** Does this box need an instance name? */
+export function hasInstance(def: BoxDef): boolean {
+  return def.kind === "fb" || def.user?.kind === "function_block";
 }
 
 let counter = 0;
@@ -150,7 +176,7 @@ export function newId(): string {
 export type Template =
   | { kind: "contact"; type: ContactType }
   | { kind: "coil"; type: CoilType }
-  | { kind: "box"; type: BoxType };
+  | { kind: "box"; type: string };
 
 export function createElement(t: Template): Element {
   const id = newId();
@@ -204,13 +230,10 @@ export function parseProgram(text: string): LadderProgram {
     format: "plcloud-ladder",
     version: 1,
     name: p.name ?? "Main",
+    ...(p.kind && p.kind !== "program" ? { kind: p.kind } : {}),
+    ...(p.kind === "function" ? { returnType: p.returnType ?? "" } : {}),
     comment: p.comment ?? "",
-    variables: (p.variables ?? []).map((v) => ({
-      name: v.name ?? "",
-      type: v.type ?? "BOOL",
-      initial: v.initial ?? "",
-      comment: v.comment ?? "",
-    })),
+    variables: (p.variables ?? []).map(parseVariable),
     networks: (p.networks ?? []).map((n) => ({
       id: newId(),
       title: n.title ?? "",
@@ -246,7 +269,7 @@ export function hasSideEffects(e: Element): boolean {
     case "coil":
       return true;
     case "box":
-      return BOXES[e.type].kind !== "cmp";
+      return !isBoxType(e.type) || BOXES[e.type].kind !== "cmp";
     case "parallel":
       return e.branches.some((b) => b.some(hasSideEffects));
   }

@@ -6,7 +6,15 @@
 // is either an operand or the output of another block further left.
 // The editor lays the trees out automatically.
 
-import type { Variable } from "../graphical/codegen";
+import { type Variable, parseVariable } from "../graphical/codegen";
+import {
+  type BlockInterface,
+  type BlockKind,
+  type Library,
+  NO_LIBRARY,
+  RESULT_PIN,
+  lookup,
+} from "../graphical/library";
 
 export type FbdBlockType =
   | "AND" | "OR" | "XOR"
@@ -21,11 +29,14 @@ export interface FbdInput {
   source: FbdSource;
   /** Negation circle at the input. */
   negated: boolean;
+  /** Pin name, kept for inputs of the user's blocks so they survive interface changes. */
+  pin?: string;
 }
 
 export interface FbdBlock {
   id: string;
-  type: FbdBlockType;
+  /** A standard block (FbdBlockType) or the name of a user function block or function. */
+  type: string;
   /** Instance name of function blocks. */
   instance: string;
   /** Target of ASSIGN, SET and RESET. */
@@ -47,14 +58,19 @@ export interface FbdProgram {
   format: "plcloud-fbd";
   version: 1;
   name: string;
+  kind?: BlockKind;
+  returnType?: string;
   comment: string;
   variables: Variable[];
   networks: FbdNetwork[];
 }
 
 export interface FbdBlockDef {
-  /** logic: AND/OR/XOR; assign: =, S, R; fb: function block; op: arithmetic/MOVE; cmp: comparison. */
-  kind: "logic" | "assign" | "fb" | "op" | "cmp";
+  /**
+   * logic: AND/OR/XOR; assign: =, S, R; fb: function block (also the user's);
+   * op: arithmetic/MOVE; cmp: comparison; call: the user's function.
+   */
+  kind: "logic" | "assign" | "fb" | "op" | "cmp" | "call";
   title: string;
   inputs: string[];
   /** Inputs that may stay empty. */
@@ -66,6 +82,10 @@ export interface FbdBlockDef {
   /** The main output is a BOOL (can drive logic and assignments). */
   bool: boolean;
   operator?: string;
+  /** Interface of the user's block. */
+  user?: BlockInterface;
+  /** The type is neither a standard block nor in the project. */
+  unknown?: boolean;
 }
 
 const logic = (title: string, operator: string): FbdBlockDef => ({
@@ -118,10 +138,73 @@ export const FBD_BLOCKS: Record<FbdBlockType, FbdBlockDef> = {
 
 export const FBD_BLOCK_TYPES = Object.keys(FBD_BLOCKS) as FbdBlockType[];
 
+export function isFbdBlockType(type: string): type is FbdBlockType {
+  return Object.hasOwn(FBD_BLOCKS, type);
+}
+
+/** The definition of a standard or user block. */
+export function fbdDef(type: string, library: Library = NO_LIBRARY): FbdBlockDef {
+  if (isFbdBlockType(type)) return FBD_BLOCKS[type];
+  const user = lookup(library, type);
+  if (!user) return { kind: "call", title: type, inputs: [], optional: [], main: null, extra: [], bool: false, unknown: true };
+  const inputs = user.inputs.map((p) => p.name);
+  // A function's value is its result; one without a result can only end a tree.
+  const outputs = [...(user.returnType ? [{ name: RESULT_PIN, type: user.returnType }] : []), ...user.outputs];
+  const main = user.kind === "function" && !user.returnType ? null : (outputs[0] ?? null);
+  return {
+    kind: user.kind === "function_block" ? "fb" : "call",
+    title: user.name,
+    inputs,
+    optional: inputs,
+    main: main?.name ?? null,
+    extra: (main ? outputs.slice(1) : outputs).map((p) => p.name),
+    bool: main?.type === "BOOL",
+    user,
+  };
+}
+
 /** Name of input `index` (IN1, IN2, IN3, ... for logic blocks). */
-export function inputName(block: FbdBlock, index: number): string {
-  const def = FBD_BLOCKS[block.type];
-  return def.kind === "logic" ? `IN${index + 1}` : def.inputs[index];
+export function inputName(block: FbdBlock, index: number, library: Library = NO_LIBRARY): string {
+  const def = fbdDef(block.type, library);
+  return def.kind === "logic" ? `IN${index + 1}` : (def.inputs[index] ?? `IN${index + 1}`);
+}
+
+/**
+ * Matches the inputs of the user's blocks to their current interface (by
+ * pin name), everywhere in a network.
+ */
+export function normalizeNetwork(network: FbdNetwork, library: Library): FbdNetwork {
+  let changed = false;
+  const fix = (b: FbdBlock): FbdBlock => {
+    let inputs = b.inputs.map((i) => {
+      if (i.source.kind !== "block") return i;
+      const block = fix(i.source.block);
+      return block === i.source.block ? i : { ...i, source: { kind: "block" as const, block } };
+    });
+    const def = fbdDef(b.type, library);
+    if (def.user) {
+      const pins = def.inputs;
+      const matches = inputs.length === pins.length && inputs.every((i, k) => i.pin === pins[k]);
+      if (!matches) {
+        const named = inputs.some((i) => i.pin);
+        inputs = pins.map((pin, k) => {
+          const old = named ? inputs.find((i) => i.pin?.toLowerCase() === pin.toLowerCase()) : inputs[k];
+          return { ...(old ?? emptyInput()), pin };
+        });
+      }
+    }
+    if (inputs.every((i, k) => i === b.inputs[k]) && inputs.length === b.inputs.length) return b;
+    changed = true;
+    return { ...b, inputs };
+  };
+  const roots = network.roots.map(fix);
+  return changed ? { ...network, roots } : network;
+}
+
+export function normalizeFbdProgram(program: FbdProgram, library: Library): FbdProgram {
+  if (library.size === 0) return program;
+  const networks = program.networks.map((n) => normalizeNetwork(n, library));
+  return networks.every((n, i) => n === program.networks[i]) ? program : { ...program, networks };
 }
 
 let counter = 0;
@@ -135,13 +218,14 @@ export const emptyInput = (): FbdInput => ({ source: { kind: "operand", text: ""
 export const operandInput = (text: string, negated = false): FbdInput => ({ source: { kind: "operand", text }, negated });
 export const blockInput = (block: FbdBlock, negated = false): FbdInput => ({ source: { kind: "block", block }, negated });
 
-export function createBlock(type: FbdBlockType): FbdBlock {
+export function createBlock(type: string, library: Library = NO_LIBRARY): FbdBlock {
+  const def = fbdDef(type, library);
   return {
     id: newId(),
-    type,
+    type: def.user?.name ?? type,
     instance: "",
     operand: "",
-    inputs: FBD_BLOCKS[type].inputs.map(emptyInput),
+    inputs: def.inputs.map((pin) => (def.user ? { ...emptyInput(), pin } : emptyInput())),
     outputs: {},
   };
 }
@@ -166,15 +250,15 @@ export function walkNetwork(network: FbdNetwork, visit: (b: FbdBlock) => void) {
 
 function withIds(raw: unknown): FbdBlock {
   const b = raw as Partial<FbdBlock>;
-  const type = (b.type && b.type in FBD_BLOCKS ? b.type : "ASSIGN") as FbdBlockType;
   return {
     id: newId(),
-    type,
+    type: typeof b.type === "string" && b.type ? b.type : "ASSIGN",
     instance: b.instance ?? "",
     operand: b.operand ?? "",
     outputs: { ...(b.outputs ?? {}) },
     inputs: (b.inputs ?? []).map((i) => ({
       negated: !!i.negated,
+      ...(i.pin ? { pin: i.pin } : {}),
       source:
         i.source?.kind === "block"
           ? { kind: "block", block: withIds(i.source.block) }
@@ -198,13 +282,10 @@ export function parseFbdProgram(text: string): FbdProgram {
     format: "plcloud-fbd",
     version: 1,
     name: p.name ?? "Main",
+    ...(p.kind && p.kind !== "program" ? { kind: p.kind } : {}),
+    ...(p.kind === "function" ? { returnType: p.returnType ?? "" } : {}),
     comment: p.comment ?? "",
-    variables: (p.variables ?? []).map((v) => ({
-      name: v.name ?? "",
-      type: v.type ?? "BOOL",
-      initial: v.initial ?? "",
-      comment: v.comment ?? "",
-    })),
+    variables: (p.variables ?? []).map(parseVariable),
     networks: (p.networks ?? []).map((n) => ({
       id: newId(),
       title: n.title ?? "",
@@ -222,6 +303,7 @@ export function serializeFbdProgram(program: FbdProgram): string {
       ...rest,
       inputs: inputs.map((i) => ({
         negated: i.negated,
+        ...(i.pin ? { pin: i.pin } : {}),
         source: i.source.kind === "block" ? { kind: "block", block: strip(i.source.block) } : i.source,
       })),
     };

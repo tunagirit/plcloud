@@ -1,6 +1,7 @@
 // Automatic layout of FBD trees: inputs on the left, the root on the right.
 
-import { FBD_BLOCKS, type FbdBlock, type FbdNetwork } from "./model";
+import { type Library, NO_LIBRARY } from "../graphical/library";
+import { type FbdBlock, type FbdNetwork, fbdDef } from "./model";
 
 /** Height above a box for its instance or operand. */
 export const LABEL_H = 24;
@@ -77,27 +78,27 @@ function shift(t: Tree, dx: number, dy: number): Tree {
 }
 
 /** Output pins shown on the right of a block, in rows from the top. */
-export function rightPins(block: FbdBlock, root: boolean): { pin: string; field: boolean }[] {
-  const def = FBD_BLOCKS[block.type];
+export function rightPins(block: FbdBlock, root: boolean, library: Library = NO_LIBRARY): { pin: string; field: boolean }[] {
+  const def = fbdDef(block.type, library);
   const pins: { pin: string; field: boolean }[] = [];
-  if (def.main) pins.push({ pin: def.main, field: root && (def.kind === "fb" || def.kind === "op") });
+  if (def.main) pins.push({ pin: def.main, field: root && (def.kind === "fb" || def.kind === "op" || def.kind === "call") });
   for (const pin of def.extra) pins.push({ pin, field: true });
   return pins;
 }
 
-export function blockRows(block: FbdBlock, root: boolean): number {
-  return Math.max(block.inputs.length, rightPins(block, root).length, 1);
+export function blockRows(block: FbdBlock, root: boolean, library: Library = NO_LIBRARY): number {
+  return Math.max(block.inputs.length, rightPins(block, root, library).length, 1);
 }
 
-function layTree(b: FbdBlock, root: boolean): Tree {
-  const rows = blockRows(b, root);
+function layTree(b: FbdBlock, root: boolean, library: Library): Tree {
+  const rows = blockRows(b, root, library);
   const rowY = (i: number) => LABEL_H + HEADER + i * PIN_H + PIN_H / 2;
 
   // Each input: an operand field or a subtree. Inputs are stacked; a tall
   // subtree pushes the later pins down, so every wire runs straight.
   const slots = b.inputs.map((input) => {
     if (input.source.kind === "operand") return { tree: null as Tree | null, w: OPERAND_W, h: PIN_H, conn: PIN_H / 2 };
-    const tree = layTree(input.source.block, false);
+    const tree = layTree(input.source.block, false, library);
     return { tree, w: tree.width, h: tree.height, conn: tree.outY };
   });
   const slotsW = slots.length ? Math.max(...slots.map((s) => s.w)) : 0;
@@ -151,7 +152,7 @@ function layTree(b: FbdBlock, root: boolean): Tree {
 
   out.blocks.push({ block: b, root, x: boxX, y: dy, boxH, pins, outY: rowY(0) + dy });
 
-  const right = rightPins(b, root);
+  const right = rightPins(b, root, library);
   right.forEach((p, row) => {
     if (p.field) out.outputs.push({ block: b.id, pin: p.pin, x: boxX + BLOCK_W + OUT_STUB, y: rowY(row) + dy });
   });
@@ -161,10 +162,10 @@ function layTree(b: FbdBlock, root: boolean): Tree {
   return out;
 }
 
-export function layoutNetwork(network: FbdNetwork): FbdLayout {
+export function layoutNetwork(network: FbdNetwork, library: Library = NO_LIBRARY): FbdLayout {
   const out: FbdLayout = { width: 0, height: MARGIN, blocks: [], operands: [], outputs: [], wires: [] };
   for (const root of network.roots) {
-    const t = shift(layTree(root, true), MARGIN, out.height);
+    const t = shift(layTree(root, true, library), MARGIN, out.height);
     out.blocks.push(...t.blocks);
     out.operands.push(...t.operands);
     out.outputs.push(...t.outputs);

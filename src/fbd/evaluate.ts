@@ -2,7 +2,8 @@
 // at the end of the last scan.
 
 import type { TagLookup } from "../ladder/evaluate";
-import { FBD_BLOCKS, type FbdBlock, type FbdInput, type FbdNetwork } from "./model";
+import { type Library, NO_LIBRARY } from "../graphical/library";
+import { type FbdBlock, type FbdInput, type FbdNetwork, fbdDef } from "./model";
 
 export type Live = boolean | number | undefined;
 
@@ -16,7 +17,7 @@ export interface FbdValues {
 const bool = (v: Live): boolean | undefined => (typeof v === "boolean" ? v : typeof v === "number" ? v !== 0 : undefined);
 const num = (v: Live): number | undefined => (typeof v === "number" ? v : typeof v === "boolean" ? Number(v) : undefined);
 
-export function evaluateFbd(network: FbdNetwork, tags: TagLookup): FbdValues {
+export function evaluateFbd(network: FbdNetwork, tags: TagLookup, library: Library = NO_LIBRARY): FbdValues {
   const result: FbdValues = { outputs: new Map(), inputs: new Map() };
 
   const operand = (text: string): Live => tags.bool(text) ?? tags.number(text);
@@ -31,7 +32,7 @@ export function evaluateFbd(network: FbdNetwork, tags: TagLookup): FbdValues {
   };
 
   const block = (b: FbdBlock): Live => {
-    const def = FBD_BLOCKS[b.type];
+    const def = fbdDef(b.type, library);
     const ins = b.inputs.map((_, i) => input(b, i));
     let out: Live;
     switch (def.kind) {
@@ -47,7 +48,7 @@ export function evaluateFbd(network: FbdNetwork, tags: TagLookup): FbdValues {
         const [a, c] = ins.map(num);
         if (a === undefined || c === undefined) out = undefined;
         else
-          out = { "=": a === c, "<>": a !== c, ">": a > c, ">=": a >= c, "<": a < c, "<=": a <= c }[def.operator!] ?? undefined;
+          out = ({ "=": a === c, "<>": a !== c, ">": a > c, ">=": a >= c, "<": a < c, "<=": a <= c } as Record<string, boolean>)[def.operator!];
         break;
       }
       case "op": {
@@ -61,7 +62,11 @@ export function evaluateFbd(network: FbdNetwork, tags: TagLookup): FbdValues {
         break;
       }
       case "fb":
-        out = tags.bool(`${b.instance}.${def.main}`);
+        out = def.main ? operand(`${b.instance}.${def.main}`) : undefined;
+        break;
+      case "call":
+        // A function keeps nothing that could be read back.
+        out = undefined;
         break;
       case "assign":
         out = ins[0];
