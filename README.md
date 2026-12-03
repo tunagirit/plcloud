@@ -35,14 +35,58 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 
 ### 🗺️ Roadmap
 
-- [ ] 🏗️ Project structure & tech stack
-- [ ] 📝 Structured Text editor with syntax highlighting
-- [ ] ⚙️ ST parser & compiler (built in [PLCloudSim](https://github.com/tunagirit/plcloudsim), shared via WebAssembly)
-- [ ] 🧪 Software PLC simulator
+- [x] 🏗️ Project structure & tech stack
+- [x] 📝 Structured Text editor: syntax highlighting, autocompletion, live error checking
+- [x] ⚙️ ST compiler (built in [PLCloudSim](https://github.com/tunagirit/plcloudsim), shared via WebAssembly)
+- [x] 🧪 Software PLC simulator, in the browser or as a native app
+- [x] 📊 Watch table: live values, modify and force variables, live values on hover
+- [ ] 🗂️ Projects with several files, hardware configuration and tag tables
+- [ ] 🖥️ Desktop app (Tauri)
 - [ ] 🪜 Ladder & FBD editors
 - [ ] 🔌 Gateway agent for real hardware
-- [ ] 📊 Live monitoring dashboard
 - [ ] 👥 Multi-user collaboration
+
+### 🚀 Getting Started
+
+You need [Node.js](https://nodejs.org/) 20+ and, to build the simulator, [Rust](https://rustup.rs/) 1.88+.
+
+```bash
+npm install
+
+# One-time: build the PLCloudSim simulator for the browser.
+# Uses ../plcloudsim if it exists, otherwise clones it.
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130
+npm run sim
+
+# Start PLCloud on http://localhost:5173
+npm run dev
+```
+
+Write your program, press **⬇ Download**, then **▶ Start**. Click a BOOL value in the watch table to toggle it, or type a value and press Enter. **F** forces a value.
+
+To use the native simulator instead of the one in the browser, start it and choose *PLCloudSim on this computer*:
+
+```bash
+cd ../plcloudsim && cargo run -p plcloudsim-server
+```
+
+Other commands: `npm test` (unit tests), `npm run typecheck`, `npm run build` (static site in `dist/`).
+
+### 🧱 How it fits together
+
+```
+┌──────────────────────── PLCloud (this repo) ────────────────────────┐
+│  React + TypeScript UI · CodeMirror editor · watch table            │
+│                         │ JSON-RPC (docs/protocol.md)               │
+│            ┌────────────┴─────────────┐                             │
+│   in this browser                PLCloudSim on this computer        │
+│   (WebAssembly)                  (WebSocket ws://127.0.0.1:7461/v0) │
+└────────────┬─────────────────────────────┬──────────────────────────┘
+             └────── PLCloudSim (Rust): compiler + virtual PLC ───────┘
+```
+
+The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree.
 
 ### 🤝 Contributing
 
@@ -75,14 +119,45 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 
 ### 🗺️ Yol Haritası
 
-- [ ] 🏗️ Proje yapısı ve teknoloji seçimi
-- [ ] 📝 Söz dizimi renklendirmeli Structured Text editörü
-- [ ] ⚙️ ST ayrıştırıcı ve derleyici ([PLCloudSim](https://github.com/tunagirit/plcloudsim) içinde yazılır, WebAssembly ile paylaşılır)
-- [ ] 🧪 Yazılımsal PLC simülatörü
+- [x] 🏗️ Proje yapısı ve teknoloji seçimi
+- [x] 📝 Structured Text editörü: söz dizimi renklendirme, otomatik tamamlama, anlık hata denetimi
+- [x] ⚙️ ST derleyicisi ([PLCloudSim](https://github.com/tunagirit/plcloudsim) içinde yazılır, WebAssembly ile paylaşılır)
+- [x] 🧪 Tarayıcıda veya yerel uygulama olarak çalışan yazılımsal PLC simülatörü
+- [x] 📊 İzleme tablosu: canlı değerler, değişken değiştirme ve zorlama (force), üzerine gelince canlı değer
+- [ ] 🗂️ Birden çok dosyalı projeler, donanım konfigürasyonu ve tag tabloları
+- [ ] 🖥️ Masaüstü uygulaması (Tauri)
 - [ ] 🪜 Ladder ve FBD editörleri
 - [ ] 🔌 Gerçek donanım için gateway ajanı
-- [ ] 📊 Canlı izleme paneli
 - [ ] 👥 Çok kullanıcılı ortak çalışma
+
+### 🚀 Başlarken
+
+[Node.js](https://nodejs.org/) 20+ ve simülatörü derlemek için [Rust](https://rustup.rs/) 1.88+ gerekir.
+
+```bash
+npm install
+
+# Bir kere: PLCloudSim simülatörünü tarayıcı için derle.
+# ../plcloudsim varsa onu kullanır, yoksa klonlar.
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130
+npm run sim
+
+# PLCloud'u http://localhost:5173 adresinde başlat
+npm run dev
+```
+
+Programınızı yazın, **⬇ Yükle**'ye ve ardından **▶ Başlat**'a basın. İzleme tablosunda bir BOOL değere tıklayarak değiştirebilir veya bir değer yazıp Enter'a basabilirsiniz. **F** değeri zorlar (force).
+
+Tarayıcıdaki yerine yerel simülatörü kullanmak için onu başlatın ve *Bu bilgisayardaki PLCloudSim* seçeneğini seçin:
+
+```bash
+cd ../plcloudsim && cargo run -p plcloudsim-server
+```
+
+Diğer komutlar: `npm test` (birim testleri), `npm run typecheck`, `npm run build` (`dist/` içinde statik site).
+
+Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir.
 
 ### 🤝 Katkıda Bulunma
 

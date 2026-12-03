@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.cache/
+# Built from PLCloudSim by `npm run sim`
+src/sim/pkg/
+*.log
+.DS_Store
