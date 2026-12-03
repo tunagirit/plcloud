@@ -41,7 +41,7 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 - [x] 🧪 Software PLC simulator, in the browser or as a native app
 - [x] 📊 Watch table: live values, modify and force variables, live values on hover
 - [ ] 🗂️ Projects with several files, hardware configuration and tag tables
-- [ ] 🖥️ Desktop app (Tauri)
+- [x] 🖥️ Desktop app (Tauri)
 - [ ] 🪜 Ladder & FBD editors
 - [ ] 🔌 Gateway agent for real hardware
 - [ ] 👥 Multi-user collaboration
@@ -72,6 +72,18 @@ cd ../plcloudsim && cargo run -p plcloudsim-server
 ```
 
 Other commands: `npm test` (unit tests), `npm run typecheck`, `npm run build` (static site in `dist/`).
+
+#### 🖥️ Desktop app
+
+The desktop app has the simulator built in (no browser, no separate process) and opens and saves `.st` files with native dialogs. It needs Rust 1.92+ and, on Linux, `libwebkit2gtk-4.1-dev librsvg2-dev libappindicator3-dev patchelf` ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
+
+```bash
+npm run sim            # once, as above
+npm run tauri dev      # run with hot reload
+npm run tauri build    # installers in src-tauri/target/release/bundle/
+```
+
+Pushing a `v*` tag builds installers for Windows, macOS and Linux on GitHub Actions and attaches them to a draft release. They are not code-signed yet, so Windows and macOS will warn on first launch.
 
 ### 🧱 How it fits together
 
@@ -125,7 +137,7 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 - [x] 🧪 Tarayıcıda veya yerel uygulama olarak çalışan yazılımsal PLC simülatörü
 - [x] 📊 İzleme tablosu: canlı değerler, değişken değiştirme ve zorlama (force), üzerine gelince canlı değer
 - [ ] 🗂️ Birden çok dosyalı projeler, donanım konfigürasyonu ve tag tabloları
-- [ ] 🖥️ Masaüstü uygulaması (Tauri)
+- [x] 🖥️ Masaüstü uygulaması (Tauri)
 - [ ] 🪜 Ladder ve FBD editörleri
 - [ ] 🔌 Gerçek donanım için gateway ajanı
 - [ ] 👥 Çok kullanıcılı ortak çalışma
@@ -156,6 +168,18 @@ cd ../plcloudsim && cargo run -p plcloudsim-server
 ```
 
 Diğer komutlar: `npm test` (birim testleri), `npm run typecheck`, `npm run build` (`dist/` içinde statik site).
+
+#### 🖥️ Masaüstü uygulaması
+
+Masaüstü uygulamasında simülatör yerleşiktir (tarayıcı ya da ayrı bir süreç gerekmez); `.st` dosyalarını işletim sisteminin pencereleriyle açar ve kaydeder. Rust 1.92+ ve Linux'ta `libwebkit2gtk-4.1-dev librsvg2-dev libappindicator3-dev patchelf` gerekir ([Tauri ön koşulları](https://v2.tauri.app/start/prerequisites/)).
+
+```bash
+npm run sim            # bir kere, yukarıdaki gibi
+npm run tauri dev      # anlık yenilemeyle çalıştır
+npm run tauri build    # kurulum dosyaları src-tauri/target/release/bundle/ içinde
+```
+
+Bir `v*` etiketi gönderildiğinde GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derleyip taslak bir sürüme ekler. Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
 
 Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir.
 

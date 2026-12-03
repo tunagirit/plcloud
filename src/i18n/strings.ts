@@ -4,10 +4,12 @@ export type Lang = "en" | "tr";
 
 const en = {
   tagline: "PLC engineering in the browser",
+  taglineApp: "PLC engineering, simulator built in",
   open: "Open",
   save: "Save",
   examples: "Examples",
   target: "Simulator",
+  targetApp: "Built into PLCloud",
   targetBrowser: "In this browser",
   targetLocal: "PLCloudSim on this computer",
   connect: "Connect",
@@ -41,14 +43,20 @@ const en = {
   localHelp: "Start it with: plcloudsim serve",
   wasmMissing: "The browser simulator is not built yet. Run: npm run sim",
   confirmReplace: "Replace the current program with this example?",
+  saveAs: "Save as…",
+  untitled: "Untitled",
+  savedTo: (name: string) => `Saved ${name}.`,
+  openedFile: (name: string) => `Opened ${name}.`,
 };
 
 const tr: typeof en = {
   tagline: "Tarayıcıda PLC mühendisliği",
+  taglineApp: "Yerleşik simülatörlü PLC mühendisliği",
   open: "Aç",
   save: "Kaydet",
   examples: "Örnekler",
   target: "Simülatör",
+  targetApp: "PLCloud'un içinde",
   targetBrowser: "Bu tarayıcıda",
   targetLocal: "Bu bilgisayardaki PLCloudSim",
   connect: "Bağlan",
@@ -82,6 +90,10 @@ const tr: typeof en = {
   localHelp: "Şununla başlatın: plcloudsim serve",
   wasmMissing: "Tarayıcı simülatörü henüz derlenmemiş. Çalıştırın: npm run sim",
   confirmReplace: "Mevcut program bu örnekle değiştirilsin mi?",
+  saveAs: "Farklı kaydet…",
+  untitled: "Adsız",
+  savedTo: (name: string) => `${name} kaydedildi.`,
+  openedFile: (name: string) => `${name} açıldı.`,
 };
 
 export const STRINGS = { en, tr };

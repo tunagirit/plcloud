@@ -1,0 +1,4 @@
+[net]
+# Use the system git for git dependencies (PLCloudSim); it honours proxies
+# and credential helpers.
+git-fetch-with-cli = true

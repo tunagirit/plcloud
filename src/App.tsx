@@ -3,12 +3,20 @@ import { Editor } from "./editor/Editor";
 import { WatchTable } from "./components/WatchTable";
 import { BottomPanel, type LogEntry } from "./components/BottomPanel";
 import { PlcSim, RpcError } from "./sim/plcsim";
-import { DEFAULT_URL, connectWebSocket, startInBrowser } from "./sim/transports";
+import { DEFAULT_URL, connectWebSocket, startInApp, startInBrowser } from "./sim/transports";
+import { IN_APP, openProgramFile, saveProgramFile } from "./platform";
 import type { Diagnostic, PlcState, TagInfo, TagValue } from "./sim/types";
 import { STRINGS, initialLang, type Lang } from "./i18n/strings";
 import { EXAMPLES } from "./examples";
 
-type Target = "browser" | "local";
+type Target = "app" | "browser" | "local";
+
+function initialTarget(): Target {
+  const saved = load("plcloud.target", "");
+  if (saved === "local" || saved === "browser") return saved;
+  if (saved === "app" && IN_APP) return "app";
+  return IN_APP ? "app" : "browser";
+}
 type Connection = "disconnected" | "connecting" | "connected";
 
 function load(key: string, fallback: string): string {
@@ -36,7 +44,10 @@ export function App() {
   const s = STRINGS[lang];
   const [source, setSource] = useState(() => load("plcloud.source", EXAMPLES[0].source));
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
-  const [target, setTarget] = useState<Target>(() => (load("plcloud.target", "browser") as Target));
+  const [target, setTarget] = useState<Target>(initialTarget);
+  /** The file being edited in the desktop app (`null`: not saved yet). */
+  const [file, setFile] = useState<{ path: string; name: string } | null>(null);
+  const [savedSource, setSavedSource] = useState<string | null>(null);
   const [url, setUrl] = useState(() => load("plcloud.url", DEFAULT_URL));
   const [connection, setConnection] = useState<Connection>("disconnected");
   const [server, setServer] = useState("");
@@ -83,7 +94,8 @@ export function App() {
       setTags([]);
       setValues({});
       try {
-        const transport = to === "browser" ? await startInBrowser() : await connectWebSocket(address);
+        const transport =
+          to === "app" ? await startInApp() : to === "browser" ? await startInBrowser() : await connectWebSocket(address);
         if (attempt !== generation.current) {
           transport.close();
           return;
@@ -129,7 +141,7 @@ export function App() {
 
   // Start the browser simulator right away: zero setup for the user.
   useEffect(() => {
-    if (target === "browser") void connect("browser", url);
+    if (target !== "local") void connect(target, url);
     return () => {
       generation.current++;
       sim.current?.close();
@@ -200,11 +212,44 @@ export function App() {
       setTags(await plc.tags());
     });
 
-  function openFile(file: File) {
-    void file.text().then(setSource);
+  function openFile(picked: File) {
+    void picked.text().then((text) => {
+      setSource(text);
+      setFile(null);
+      setSavedSource(null);
+    });
+  }
+
+  async function openNative() {
+    try {
+      const opened = await openProgramFile();
+      if (!opened) return;
+      setSource(opened.content);
+      setFile({ path: opened.path, name: opened.name });
+      setSavedSource(opened.content);
+      addLog(s.openedFile(opened.name));
+    } catch (e) {
+      addLog(String(e), "error");
+    }
+  }
+
+  async function saveNative(saveAs: boolean) {
+    try {
+      const saved = await saveProgramFile(source, saveAs ? null : (file?.path ?? null), `${programName(source)}.st`);
+      if (!saved) return;
+      setFile({ path: saved.path, name: saved.name });
+      setSavedSource(saved.content);
+      addLog(s.savedTo(saved.name));
+    } catch (e) {
+      addLog(String(e), "error");
+    }
   }
 
   function saveFile() {
+    if (IN_APP) {
+      void saveNative(false);
+      return;
+    }
     const blob = new Blob([source], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -215,6 +260,37 @@ export function App() {
 
   const connected = connection === "connected";
   const fileInput = useRef<HTMLInputElement>(null);
+  const dirty = savedSource !== null && savedSource !== source;
+
+  function openAny() {
+    if (IN_APP) void openNative();
+    else fileInput.current?.click();
+  }
+
+  // Window title: file name and an unsaved-changes marker.
+  useEffect(() => {
+    document.title = file ? `${dirty ? "● " : ""}${file.name} – PLCloud` : "PLCloud";
+  }, [file, dirty]);
+
+  // Ctrl+S / Ctrl+Shift+S / Ctrl+O (Cmd on macOS)
+  const shortcuts = useRef({ openAny, saveFile, saveNative });
+  shortcuts.current = { openAny, saveFile, saveNative };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "s") {
+        e.preventDefault();
+        if (e.shiftKey && IN_APP) void shortcuts.current.saveNative(true);
+        else shortcuts.current.saveFile();
+      } else if (key === "o" && !e.shiftKey) {
+        e.preventDefault();
+        shortcuts.current.openAny();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div className="app">
@@ -224,10 +300,18 @@ export function App() {
             ☁️
           </span>
           <strong>PLCloud</strong>
-          <span className="tagline">{s.tagline}</span>
+          <span className="tagline">{IN_APP ? s.taglineApp : s.tagline}</span>
         </div>
         <div className="file-actions">
-          <button onClick={() => fileInput.current?.click()}>{s.open}</button>
+          {file && (
+            <span className="file-name" title={file.path}>
+              {dirty ? "● " : ""}
+              {file.name}
+            </span>
+          )}
+          <button onClick={openAny} title="Ctrl+O">
+            {s.open}
+          </button>
           <input
             ref={fileInput}
             type="file"
@@ -239,13 +323,25 @@ export function App() {
               e.target.value = "";
             }}
           />
-          <button onClick={saveFile}>{s.save}</button>
+          <button onClick={saveFile} title="Ctrl+S">
+            {s.save}
+          </button>
+          {IN_APP && (
+            <button onClick={() => void saveNative(true)} title="Ctrl+Shift+S">
+              {s.saveAs}
+            </button>
+          )}
           <select
             aria-label={s.examples}
             value=""
             onChange={(e) => {
               const example = EXAMPLES.find((x) => x.name === e.target.value);
-              if (example && window.confirm(s.confirmReplace)) setSource(example.source);
+              if (example && window.confirm(s.confirmReplace)) {
+                setSource(example.source);
+                // The example is a new, unsaved program.
+                setFile(null);
+                setSavedSource(null);
+              }
             }}
           >
             <option value="" disabled>
@@ -281,9 +377,10 @@ export function App() {
               sim.current?.close();
               sim.current = null;
               setConnection("disconnected");
-              if (t === "browser") void connect("browser", url);
+              if (t !== "local") void connect(t, url);
             }}
           >
+            {IN_APP && <option value="app">{s.targetApp}</option>}
             <option value="browser">{s.targetBrowser}</option>
             <option value="local">{s.targetLocal}</option>
           </select>

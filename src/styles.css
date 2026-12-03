@@ -151,7 +151,18 @@ input {
 
 .file-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+
+.file-name {
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 4px;
 }
 
 .toolbar {

@@ -1,0 +1,30 @@
+[package]
+name = "plcloud"
+description = "PLCloud desktop app"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "AGPL-3.0-only"
+repository = "https://github.com/tunagirit/plcloud"
+authors = ["PLCloud contributors"]
+
+[lib]
+name = "plcloud_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Pinned to a commit; update with `cargo update -p plcloudsim-protocol` after
+# changing `rev`.
+plcloudsim-protocol = { git = "https://github.com/tunagirit/plcloudsim", rev = "ec11108d73b83117c4883f8c6eb9ab09e59c2e17" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

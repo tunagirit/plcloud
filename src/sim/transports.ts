@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { Transport } from "./rpc";
 import { loadSim } from "./wasm";
 
@@ -71,5 +73,33 @@ export async function startInBrowser(cycleMs = 10): Promise<Transport> {
     protocol.tick(now - last);
     last = now;
   }, cycleMs);
+  return transport;
+}
+
+/** Uses the PLCloudSim that is built into the desktop app (native speed, no network). */
+export async function startInApp(): Promise<Transport> {
+  let closed = false;
+  const transport: Transport = {
+    send: (text) => {
+      if (closed) throw new Error("closed");
+      invoke<string | null>("sim_send", { message: text }).then(
+        (response) => {
+          if (response !== null && !closed) transport.onMessage?.(response);
+        },
+        (error: unknown) => console.error("sim_send failed", error),
+      );
+    },
+    onMessage: null,
+    onClose: null,
+    close: () => {
+      if (closed) return;
+      closed = true;
+      unlisten();
+      transport.onClose?.("closed");
+    },
+  };
+  const unlisten = await listen<string>("sim-message", (event) => {
+    if (!closed) transport.onMessage?.(event.payload);
+  });
   return transport;
 }
