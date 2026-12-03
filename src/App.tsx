@@ -47,7 +47,7 @@ import {
 import { type InsertItem, LANGUAGE_SHORT, Navigator, type View } from "./project/Navigator";
 import { DataBlockTable, StatusChart, SymbolTable } from "./project/Tables";
 import { Simulator } from "./project/Simulator";
-import { CpuSelect, CpuSummary, NewProjectDialog } from "./project/Dialogs";
+import { CpuSelect, CpuSummary, NewProjectDialog, ShortcutsDialog } from "./project/Dialogs";
 import { channels, hiddenName, normalizeAddress, parseAddress, resolutionText, timerResolution } from "./project/s7200";
 import { useProject } from "./project/useProject";
 import { type Menu, MenuBar } from "./shell/MenuBar";
@@ -160,6 +160,7 @@ export function App() {
   const [showSim, setShowSim] = useState(() => load("plcloud.simulator", "on") !== "off");
   const [programStatus, setProgramStatus] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
   const [ladderInsert, setLadderInsert] = useState<{ template: Template; seq: number }>();
   const [fbdInsert, setFbdInsert] = useState<{ type: string; seq: number }>();
   const [bottomTab, setBottomTab] = useState<{ tab: "problems" | "output"; seq: number }>();
@@ -580,13 +581,24 @@ export function App() {
   }, [file, dirty, doc.saved, project.name]);
 
   // Ctrl+S / Ctrl+Shift+S / Ctrl+O (Cmd on macOS)
-  const shortcuts = useRef({ openAny, saveFile, saveNative });
-  shortcuts.current = { openAny, saveFile, saveNative };
+  const shortcuts = useRef({ openAny, saveFile, saveNative, download: () => void download(), status: () => setProgramStatus((x) => !x), keys: () => setShowKeys(true) });
+  shortcuts.current = { openAny, saveFile, saveNative, download: () => void download(), status: () => setProgramStatus((x) => !x), keys: () => setShowKeys(true) };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        shortcuts.current.keys();
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
-      if (key === "s") {
+      if (key === "l" && !e.shiftKey) {
+        e.preventDefault();
+        shortcuts.current.download();
+      } else if (e.key === "F7" && !e.shiftKey) {
+        e.preventDefault();
+        shortcuts.current.status();
+      } else if (key === "s") {
         e.preventDefault();
         if (e.shiftKey && IN_APP) void shortcuts.current.saveNative(true);
         else shortcuts.current.saveFile();
@@ -727,7 +739,7 @@ export function App() {
     {
       label: s.menuPlc,
       items: [
-        { label: `⬇ ${s.downloadTo}`, action: () => void download() },
+        { label: `⬇ ${s.downloadTo}`, shortcut: shortcut("L"), action: () => void download() },
         { label: `▶ ${s.run}`, disabled: !connected || !loaded || running, action: () => void start() },
         { label: `■ ${s.stopPlc}`, disabled: !running, action: () => void stop() },
         "separator",
@@ -743,7 +755,7 @@ export function App() {
     {
       label: s.menuDebug,
       items: [
-        { label: s.programStatus, checked: programStatus, action: () => setProgramStatus((x) => !x) },
+        { label: s.programStatus, shortcut: shortcut("F7"), checked: programStatus, action: () => setProgramStatus((x) => !x) },
         { label: s.statusChart, action: () => open("chart") },
         { label: s.simulator, checked: target === "app" ? showSim : false, action: showSimulator },
       ],
@@ -751,6 +763,7 @@ export function App() {
     {
       label: s.menuHelp,
       items: [
+        { label: s.keyboardShortcuts, shortcut: "F1", action: () => setShowKeys(true) },
         { label: s.documentation, action: () => window.open(DOCS_URL, "_blank", "noopener") },
         { label: s.reportIssue, action: () => window.open(ISSUES_URL, "_blank", "noopener") },
         "separator",
@@ -1023,6 +1036,7 @@ export function App() {
         </footer>
       </div>
 
+      {showKeys && <ShortcutsDialog s={s} mac={shortcut("") !== "Ctrl+"} onClose={() => setShowKeys(false)} />}
       {creating && <NewProjectDialog s={s} onCreate={createProject} onClose={() => setCreating(false)} />}
     </>
   );

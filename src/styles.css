@@ -2774,3 +2774,231 @@ button.bool.on {
   margin-bottom: 14px;
 }
 
+
+/* ─── Classic LAD look: plain paper, thin black lines, grey comment boxes ─── */
+
+:root {
+  --paper: #ffffff;
+  --comment-box: #c9c9c9;
+  --comment-text: #222;
+  --classic-line: #000000;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12171d;
+    --comment-box: #2c343e;
+    --comment-text: #d6dde6;
+    --classic-line: #c9d1db;
+  }
+}
+
+.ladder .ld-scroll {
+  background: var(--paper);
+  font-family: ui-monospace, "Courier New", Consolas, monospace;
+}
+
+.ladder .ld-program {
+  margin-bottom: 14px;
+}
+
+.ladder .ld-program-title {
+  font-weight: 400;
+}
+
+.ladder .ld-program-title::after {
+  content: " :";
+}
+
+.ladder .ld-program-comment,
+.ladder .ld-network-comment {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  margin: 4px 0 8px;
+  padding: 4px 6px !important;
+  background: var(--comment-box) !important;
+  border: 1px solid color-mix(in srgb, var(--comment-box) 70%, #000) !important;
+  border-radius: 0 !important;
+  color: var(--comment-text);
+  font: 13px ui-monospace, "Courier New", Consolas, monospace;
+}
+
+.ladder .ld-program-comment::placeholder,
+.ladder .ld-network-comment::placeholder,
+.ladder .ld-network-title::placeholder {
+  opacity: 1 !important;
+  color: color-mix(in srgb, var(--comment-text) 70%, transparent);
+}
+
+.ladder .ld-network {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 0 18px;
+  margin: 0;
+}
+
+.ladder .ld-network-header {
+  font-family: ui-monospace, "Courier New", Consolas, monospace;
+}
+
+.ladder .ld-network-number {
+  font-weight: 400;
+  padding: 0 4px;
+  border: 1px dotted transparent;
+}
+
+.ladder .ld-network-number::after {
+  content: " :";
+}
+
+.ladder .ld-network:focus-within .ld-network-number,
+.ladder .ld-network.current .ld-network-number {
+  background: #0f6e6e;
+  color: #fff;
+  border-color: #fff;
+}
+
+.ladder .ld-network-title {
+  font: inherit;
+  font-weight: 400;
+}
+
+.ladder .ld-network-header button.small {
+  opacity: 0;
+}
+
+.ladder .ld-network:hover .ld-network-header button.small,
+.ladder .ld-network:focus-within .ld-network-header button.small {
+  opacity: 1;
+}
+
+.ladder .wire {
+  stroke: var(--classic-line);
+  stroke-width: 1.2;
+}
+
+.ladder .wire.on {
+  stroke: var(--power);
+  stroke-width: 2.5;
+}
+
+.ladder .wire.off {
+  stroke: var(--no-power);
+  stroke-width: 1.6;
+  stroke-dasharray: 3 3;
+}
+
+.ladder .ld-sym {
+  stroke: var(--classic-line);
+  stroke-width: 1.4;
+}
+
+.ladder .ld-sym.on {
+  stroke: var(--power);
+  stroke-width: 2.5;
+}
+
+.ladder .ld-sym-text,
+.ladder .ld-box-title,
+.ladder .ld-pin-label {
+  fill: var(--classic-line);
+  font-family: ui-monospace, "Courier New", Consolas, monospace;
+}
+
+.ladder .ld-operand,
+.ladder .ld-instance,
+.ladder .ld-pin {
+  color: var(--classic-line);
+  font-family: ui-monospace, "Courier New", Consolas, monospace;
+}
+
+.ladder .ld-operand.empty::placeholder,
+.ladder .ld-instance.empty::placeholder,
+.ladder .ld-pin.empty::placeholder {
+  color: #d1242f;
+  opacity: 1;
+}
+
+.ladder .ld-operand.empty,
+.ladder .ld-instance.empty {
+  border-color: transparent !important;
+}
+
+.ladder .ld-element {
+  border-radius: 0;
+}
+
+.ladder .ld-element:hover {
+  outline: 1px dotted var(--muted);
+}
+
+.ladder .ld-element.selected {
+  background: color-mix(in srgb, #0f6e6e 14%, transparent);
+  outline: 1px dashed #0f6e6e;
+}
+
+.ladder .ld-gap {
+  border-radius: 0;
+}
+
+.ladder .ld-gap.selected {
+  background: #0f6e6e;
+  opacity: 0.45;
+}
+
+.ladder:focus .ld-element.selected,
+.ladder:focus-within .ld-element.selected {
+  outline-style: solid;
+}
+
+.ladder .ld-box-body {
+  stroke: var(--classic-line);
+  stroke-width: 1.2;
+  fill: var(--paper);
+}
+
+.ladder .ld-hint {
+  font-family: system-ui, sans-serif;
+}
+
+.shortcuts {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.shortcuts-body {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.shortcuts-body h3 {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+.shortcuts-body table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.shortcuts-body td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.shortcuts-body td:first-child {
+  white-space: nowrap;
+  width: 1%;
+}
+
+kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  font: 12px ui-monospace, Consolas, monospace;
+}

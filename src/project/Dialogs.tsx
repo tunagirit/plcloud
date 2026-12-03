@@ -110,3 +110,46 @@ export function NewProjectDialog({
     </div>
   );
 }
+
+/** Help → Keyboard shortcuts (F1). */
+export function ShortcutsDialog({ s, mac, onClose }: { s: Strings; mac: boolean; onClose(): void }) {
+  const keys = (k: string) => (mac ? k.replace(/Ctrl\+/g, "⌘") : k);
+  return (
+    <div className="dialog-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog shortcuts" role="dialog" aria-label={s.keyboardShortcuts} tabIndex={-1} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+        <header className="dialog-title">
+          {s.keyboardShortcuts}
+          <button type="button" className="small" onClick={onClose} aria-label={s.cancel} autoFocus>
+            ✕
+          </button>
+        </header>
+        <div className="dialog-body shortcuts-body">
+          {s.shortcutGroups.map((g) => (
+            <section key={g.title}>
+              <h3>{g.title}</h3>
+              <table>
+                <tbody>
+                  {g.rows.map(([k, text]) => (
+                    <tr key={k}>
+                      <td>
+                        {keys(k)
+                          .split(" / ")
+                          .map((x, i) => (
+                            <span key={x}>
+                              {i > 0 && " / "}
+                              <kbd>{x}</kbd>
+                            </span>
+                          ))}
+                      </td>
+                      <td>{text}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

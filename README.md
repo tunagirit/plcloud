@@ -97,7 +97,7 @@ Press **⬇ Download**: the program is checked, PLCloud opens the **PLCloudSim**
 
 Timers work as on the S7-200: `TON`/`TOF` T37 – T63 count in 100 ms (`PT = 50` is 5 s), T33 – T36 in 10 ms, T32 in 1 ms; retentive `TONR` T5 – T31 in 100 ms. `T37` in a contact is the timer bit, in a word operand its current value. Counters are `C0` – `C255` (`CTU`, `CTD`, `CTUD`). A reset coil `─(R)─` on `T37` or `C0` resets it.
 
-Ladder: click a wire, then pick a contact, coil or box, or drag it from the instruction tree onto a wire. **⑂ Branch** puts a parallel branch around the selected elements (Shift+click selects several). See [docs/ladder.md](docs/ladder.md). FBD works the same way with blocks: click an input, then `&`, `≥1`, `=`, a timer or any other block. See [docs/fbd.md](docs/fbd.md).
+Ladder works with the keyboard as in the classic LAD editors: **F2** normally open contact, **F3** normally closed contact, **F7** coil, **F8**/**F9** open/close a branch, **Ctrl+R** new network, arrow keys to move, Enter or typing to write the operand; **F1** lists all shortcuts. With the mouse: click a wire, then pick a contact, coil or box, or drag it from the instruction tree onto a wire. **⑂ Branch** puts a parallel branch around the selected elements (Shift+click selects several). See [docs/ladder.md](docs/ladder.md). FBD works the same way with blocks: click an input, then `&`, `≥1`, `=`, a timer or any other block. See [docs/fbd.md](docs/fbd.md).
 
 Projects are saved as one `.plc200.json` file. See [docs/projects.md](docs/projects.md).
 
@@ -229,7 +229,7 @@ Yazdığınız her şey tek bir S7-200 CPU için bir **proje**dir: ana program *
 
 Zamanlayıcılar S7-200'deki gibidir: `TON`/`TOF` T37 – T63 100 ms ile sayar (`PT = 50` 5 s'dir), T33 – T36 10 ms, T32 1 ms; kalıcı `TONR` T5 – T31 100 ms. Bir kontakta `T37` zamanlayıcı bitidir, word operandında güncel değeridir. Sayıcılar `C0` – `C255`'tir (`CTU`, `CTD`, `CTUD`). `T37` veya `C0` üzerindeki reset bobini `─(R)─` onu sıfırlar.
 
-Ladder: bir tele tıklayın, ardından bir kontak, bobin veya kutu seçin ya da onu komut ağacından bir tele sürükleyin. **⑂ Dal** seçili elemanların etrafına paralel bir dal ekler (Shift+tık ile birden fazla eleman seçilir). Ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında. FBD bloklarla aynı şekilde çalışır: bir girişe tıklayın, ardından `&`, `≥1`, `=`, bir zamanlayıcı ya da başka bir blok seçin. Ayrıntılar [docs/fbd.md](docs/fbd.md) dosyasında.
+Ladder, klasik LAD editörlerindeki gibi klavyeyle kullanılır: **F2** normalde açık kontak, **F3** normalde kapalı kontak, **F7** bobin, **F8**/**F9** dal aç/kapat, **Ctrl+R** yeni network, ok tuşlarıyla gezinme, Enter ya da yazmaya başlayarak operand girme; **F1** tüm kısayolları listeler. Fareyle: bir tele tıklayın, ardından bir kontak, bobin veya kutu seçin ya da onu komut ağacından bir tele sürükleyin. **⑂ Dal** seçili elemanların etrafına paralel bir dal ekler (Shift+tık ile birden fazla eleman seçilir). Ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında. FBD bloklarla aynı şekilde çalışır: bir girişe tıklayın, ardından `&`, `≥1`, `=`, bir zamanlayıcı ya da başka bir blok seçin. Ayrıntılar [docs/fbd.md](docs/fbd.md) dosyasında.
 
 Projeler tek bir `.plc200.json` dosyası olarak kaydedilir. Ayrıntılar [docs/projects.md](docs/projects.md) dosyasında.
 

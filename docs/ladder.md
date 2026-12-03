@@ -30,6 +30,27 @@ Boxes get the power flow on their first input and pass it on from their first ou
 
 Timer and counter boxes need a number: `T37`, `C0`. A new timer or counter gets the next free one. The timer number sets its resolution: TON/TOF T32/T96 1 ms, T33 – T36 and T97 – T100 10 ms, the others 100 ms; TONR T0/T64 1 ms, T1 – T4 and T65 – T68 10 ms, T5 – T31 and T69 – T95 100 ms. Operands are addresses (`I0.0`, `Q0.0`, `M1.2`, `VW10`, `AIW0`, `SM0.5`, `T37`, `C0`), symbols from the symbol table (`Start`) or constants (`50`). `T37`/`C0` in a contact is the timer/counter bit; in a word operand it is the current value (`T37.ET`, `C0.CV` also work). A reset coil on `T37` or `C0` resets it.
 
+## Keyboard
+
+The editor can be used without the mouse, as in the classic LAD editors. Click once into the editor (or open a block), then:
+
+| Key | What it does |
+|---|---|
+| F2 / F3 | Normally open / normally closed contact after the cursor; type the operand, then Enter |
+| F7 | Coil |
+| F8 | Open branch: a parallel branch around the selected element(s); the cursor goes into the new branch |
+| F9 | Close branch: the cursor goes back to the main wire, after the branch |
+| Ctrl+R | New network after the current one |
+| ← → ↑ ↓ | Move the cursor; ↑/↓ also go into branches and the previous/next network |
+| Shift+← / Shift+→ | Select more elements (e.g. before F8, for a branch around several) |
+| Home / End, Ctrl+Home / Ctrl+End | First / last element of the network, first / last network |
+| Enter, or just start typing | Edit the operand of the selected element; Enter or Esc finishes |
+| Del | Delete |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy, cut, paste elements |
+| Ctrl+Z / Ctrl+Y | Undo, redo |
+
+A self-holding circuit, for example: F2 `I0.0` Enter, F3 `I0.1` Enter, F7 `Q0.0` Enter, Home, F8, F2 `Q0.0` Enter, F9. **F1** lists all shortcuts; Ctrl+L downloads, Ctrl+F7 switches program status on and off.
+
 ## Monitoring
 
 When a program is downloaded and the PLC runs, the editor shows the power flow from the tag values of the last scan: green where there is power, blue dashed where there is none. Contacts are green when they are closed, coils when they get power, and boxes show the current values of their operands. Edge contacts never show power, because an edge lasts only one scan.

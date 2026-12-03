@@ -7,6 +7,7 @@ import {
   useState,
   type DragEvent,
   type HTMLAttributes,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -14,7 +15,8 @@ import type { Strings } from "../i18n/strings";
 import type { TagValue } from "../sim/types";
 import { formatValue } from "../sim/values";
 import type { LadderProblem, Location } from "./compile";
-import { NetworkHeader, OperandInput, ProgramHeader, groupProblems, isTyping, useEditorKeys } from "../graphical/ui";
+import { NetworkHeader, OperandInput, ProgramHeader, groupProblems, isTyping } from "../graphical/ui";
+import { type Direction, copyElements, edgeCursor, moveCursor } from "./keyboard";
 import { type SeriesPath, addBranch, insert, isInside, locate, move, remove, removeBranch, seriesAt, update } from "./edit";
 import { type Flow, TagLookup, evaluate } from "./evaluate";
 import {
@@ -78,6 +80,11 @@ export interface LadderEditorProps {
   insertRequest?: { template: Template; seq: number };
 }
 
+/** Copied elements (Ctrl+C), shared by all ladder editors. */
+let clipboard: Element[] = [];
+
+const ARROWS: Record<string, Direction> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+
 const samePath = (a: SeriesPath, b: SeriesPath) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export function LadderEditor(props: LadderEditorProps) {
@@ -130,30 +137,34 @@ export function LadderEditor(props: LadderEditorProps) {
     return series ? series.slice(sel.from, sel.to + 1).map((e) => e.id) : [];
   }
 
-  function insertTemplate(t: Template, at?: { net: number; path: SeriesPath; index: number }) {
-    let target = at;
-    if (!target) {
-      if (selection?.kind === "gap") target = { net: selection.net, path: selection.path, index: selection.index };
-      else if (selection?.kind === "elements") target = { net: selection.net, path: selection.path, index: selection.to + 1 };
-      else {
-        const net = Math.max(0, program.networks.length - 1);
-        const elements = program.networks[net]?.elements ?? [];
-        // Contacts go before the coils at the end of the rung.
-        let index = elements.length;
-        if (t.kind !== "coil") while (index > 0 && elements[index - 1].kind === "coil") index--;
-        target = { net, path: [], index };
-      }
-    }
-    const element = createElement(t);
+  /** Where a new element goes: after the cursor, or before the coils of the last network. */
+  function insertPosition(coil: boolean): { net: number; path: SeriesPath; index: number } {
+    if (selection?.kind === "gap") return { net: selection.net, path: selection.path, index: selection.index };
+    if (selection?.kind === "elements") return { net: selection.net, path: selection.path, index: selection.to + 1 };
+    const net = Math.max(0, program.networks.length - 1);
+    const elements = program.networks[net]?.elements ?? [];
+    // Contacts go before the coils at the end of the rung.
+    let index = elements.length;
+    if (!coil) while (index > 0 && elements[index - 1].kind === "coil") index--;
+    return { net, path: [], index };
+  }
+
+  /** Inserts elements at a position and selects them; the first one gets the focus. */
+  function insertElements(elements: Element[], target: { net: number; path: SeriesPath; index: number }, focus: boolean) {
+    if (elements.length === 0) return;
+    const last = target.index + elements.length - 1;
     if (program.networks.length === 0) {
-      onChange({ ...program, networks: [{ ...newNetwork(), elements: [element] }] });
-      setSelection({ kind: "elements", net: 0, path: [], from: 0, to: 0 });
-      setFocusId(element.id);
-      return;
+      onChange({ ...program, networks: [{ ...newNetwork(), elements }] });
+      setSelection({ kind: "elements", net: 0, path: [], from: 0, to: elements.length - 1 });
+    } else {
+      setNetwork(target.net, insert(program.networks[target.net], target.path, target.index, elements));
+      setSelection({ kind: "elements", net: target.net, path: target.path, from: target.index, to: last });
     }
-    setNetwork(target.net, insert(program.networks[target.net], target.path, target.index, [element]));
-    setSelection({ kind: "elements", net: target.net, path: target.path, from: target.index, to: target.index });
-    setFocusId(element.id);
+    setFocusId(focus ? elements[0].id : null);
+  }
+
+  function insertTemplate(t: Template, at?: { net: number; path: SeriesPath; index: number }) {
+    insertElements([createElement(t)], at ?? insertPosition(t.kind === "coil"), true);
   }
 
   function deleteSelection() {
@@ -177,6 +188,123 @@ export function LadderEditor(props: LadderEditorProps) {
     setNetwork(selection.net, result.network);
     setSelection({ kind: "gap", net: selection.net, path: result.branch, index: 0 });
   }
+
+  /** F8: a parallel branch around the cursor; the cursor goes into the new branch. */
+  function openBranch() {
+    if (selection?.kind === "elements") return branch();
+    if (selection?.kind !== "gap") return;
+    const series = seriesAt(program.networks[selection.net], selection.path) ?? [];
+    const at = selection.index < series.length ? selection.index : selection.index - 1;
+    if (at < 0) return;
+    const result = addBranch(program.networks[selection.net], selection.path, at, 1);
+    setNetwork(selection.net, result.network);
+    setSelection({ kind: "gap", net: selection.net, path: result.branch, index: 0 });
+  }
+
+  /** F9: back from a branch to the wire it belongs to, after the branch. */
+  function closeBranch() {
+    if (!selection || selection.path.length === 0) return;
+    const parent = selection.path.slice(0, -2);
+    setSelection({ kind: "gap", net: selection.net, path: parent, index: selection.path[selection.path.length - 2] + 1 });
+  }
+
+  function copySelection(): boolean {
+    if (selection?.kind !== "elements") return false;
+    const series = seriesAt(program.networks[selection.net], selection.path);
+    if (!series) return false;
+    clipboard = structuredClone(series.slice(selection.from, selection.to + 1));
+    return true;
+  }
+
+  function paste() {
+    if (clipboard.length === 0) return;
+    insertElements(copyElements(clipboard), insertPosition(clipboard.every((e) => e.kind === "coil")), false);
+  }
+
+  const keyboardMove = useRef(false);
+  /** The operand field of the selected element. */
+  const operandField = () => {
+    const ids = selectedIds(selection);
+    return ids.length === 1 ? root.current?.querySelector<HTMLInputElement>(`.ld-element[data-id="${ids[0]}"] input`) : null;
+  };
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const key = e.key;
+    const mod = e.ctrlKey || e.metaKey;
+    const plain = !mod && !e.altKey && !e.shiftKey;
+    const handle = (action: () => void) => {
+      e.preventDefault();
+      e.stopPropagation();
+      action();
+    };
+    // These work everywhere in the editor, also while typing an operand.
+    if (plain && key === "F2") return handle(() => insertTemplate({ kind: "contact", type: "no" }));
+    if (plain && key === "F3") return handle(() => insertTemplate({ kind: "contact", type: "nc" }));
+    if (plain && key === "F7") return handle(() => insertTemplate({ kind: "coil", type: "out" }));
+    if (plain && key === "F8") return handle(openBranch);
+    if (plain && key === "F9") return handle(closeBranch);
+    if (mod && !e.altKey && !e.shiftKey && key.toLowerCase() === "r") return handle(addNetwork);
+    if (isTyping(e.target)) {
+      // Enter or Esc ends typing; the element stays selected for the next key.
+      if ((key === "Enter" || key === "Escape") && e.target instanceof HTMLInputElement) handle(() => root.current?.focus());
+      return;
+    }
+    const arrow = ARROWS[key];
+    if (arrow && !mod && !e.altKey) {
+      return handle(() => {
+        keyboardMove.current = true;
+        if (e.shiftKey && selection?.kind === "elements" && (arrow === "left" || arrow === "right")) {
+          const length = seriesAt(program.networks[selection.net], selection.path)?.length ?? 0;
+          setSelection(
+            arrow === "right" ? { ...selection, to: Math.min(length - 1, selection.to + 1) } : { ...selection, from: Math.max(0, selection.from - 1) },
+          );
+        } else setSelection(moveCursor(program.networks, selection, arrow, rungWidth, library));
+      });
+    }
+    if ((key === "Home" || key === "End") && program.networks.length > 0) {
+      return handle(() => {
+        keyboardMove.current = true;
+        const net = mod ? (key === "Home" ? 0 : program.networks.length - 1) : (selection?.net ?? 0);
+        setSelection(edgeCursor(program.networks[net], net, key === "Home" ? "first" : "last"));
+      });
+    }
+    if (key === "Enter" && plain) {
+      const field = operandField();
+      if (field) handle(() => (field.focus(), field.select()));
+      return;
+    }
+    if ((key === "Delete" || key === "Backspace") && !mod) return handle(deleteSelection);
+    if (key === "Escape") return handle(() => setSelection(null));
+    if (mod && !e.altKey) {
+      const k = key.toLowerCase();
+      if (k === "z") return handle(e.shiftKey ? props.onRedo : props.onUndo);
+      if (k === "y") return handle(props.onRedo);
+      if (k === "c" && selection?.kind === "elements") return handle(() => void copySelection());
+      if (k === "x" && selection?.kind === "elements") return handle(() => copySelection() && deleteSelection());
+      if (k === "v" && clipboard.length > 0) return handle(paste);
+      return;
+    }
+    // Typing on a selected element writes its operand, as in the classic editors.
+    if (key.length === 1 && !e.altKey && key !== " ") {
+      const field = operandField();
+      if (field) {
+        field.focus();
+        field.select();
+      }
+    }
+  }
+
+  // Keep the cursor in view when it moves by keyboard.
+  useEffect(() => {
+    if (!keyboardMove.current) return;
+    keyboardMove.current = false;
+    root.current?.querySelector(".ld-element.selected, .ld-gap.selected, .ld-rail-hit.selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selection]);
+
+  // The editor takes the keyboard when it opens.
+  useEffect(() => {
+    if (!isTyping(document.activeElement)) root.current?.focus({ preventScroll: true });
+  }, []);
 
   function addNetwork() {
     const at = selection ? selection.net + 1 : program.networks.length;
@@ -221,7 +349,6 @@ export function LadderEditor(props: LadderEditorProps) {
     insertRef.current(props.insertRequest.template);
   }, [props.insertRequest]);
 
-  useEditorKeys(root, { onDelete: deleteSelection, onEscape: () => setSelection(null), onUndo: props.onUndo, onRedo: props.onRedo });
 
   // Reveal a problem's location.
   useEffect(() => {
@@ -250,18 +377,18 @@ export function LadderEditor(props: LadderEditorProps) {
       seriesAt(program.networks[selection.net], selection.path)?.length === 0);
 
   const palette: { t: Template; label: ReactNode; title: string }[] = [
-    { t: { kind: "contact", type: "no" }, label: <LadderSymbol kind="no" />, title: s.contactNo },
-    { t: { kind: "contact", type: "nc" }, label: <LadderSymbol kind="nc" />, title: s.contactNc },
+    { t: { kind: "contact", type: "no" }, label: <LadderSymbol kind="no" />, title: `${s.contactNo} (F2)` },
+    { t: { kind: "contact", type: "nc" }, label: <LadderSymbol kind="nc" />, title: `${s.contactNc} (F3)` },
     { t: { kind: "contact", type: "pos" }, label: <LadderSymbol kind="pos" />, title: s.contactPos },
     { t: { kind: "contact", type: "neg" }, label: <LadderSymbol kind="neg" />, title: s.contactNeg },
-    { t: { kind: "coil", type: "out" }, label: <LadderSymbol kind="out" />, title: s.coilOut },
+    { t: { kind: "coil", type: "out" }, label: <LadderSymbol kind="out" />, title: `${s.coilOut} (F7)` },
     { t: { kind: "coil", type: "neg" }, label: <LadderSymbol kind="negcoil" />, title: s.coilNeg },
     { t: { kind: "coil", type: "set" }, label: <LadderSymbol kind="set" />, title: s.coilSet },
     { t: { kind: "coil", type: "reset" }, label: <LadderSymbol kind="reset" />, title: s.coilReset },
   ];
 
   return (
-    <div className="ladder" ref={root} tabIndex={-1}>
+    <div className="ladder" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="ld-toolbar" role="toolbar">
         {palette.map((p) => (
           <button
@@ -307,8 +434,11 @@ export function LadderEditor(props: LadderEditorProps) {
           )}
         </select>
         <span className="sep" />
-        <button disabled={!canBranch} onClick={branch} title={s.branchHint}>
-          ⑂ {s.branch}
+        <button className="ld-tool" disabled={!canBranch && selection?.kind !== "gap"} onClick={openBranch} title={`${s.openBranch} (F8)`} aria-label={s.openBranch}>
+          <BranchIcon open />
+        </button>
+        <button className="ld-tool" disabled={!selection || selection.path.length === 0} onClick={closeBranch} title={`${s.closeBranch} (F9)`} aria-label={s.closeBranch}>
+          <BranchIcon />
         </button>
         <button disabled={!canDelete} onClick={deleteSelection} title={`${s.remove} (Del)`}>
           🗑 {s.remove}
@@ -321,7 +451,9 @@ export function LadderEditor(props: LadderEditorProps) {
           ↷
         </button>
         <span className="sep" />
-        <button onClick={addNetwork}>{s.addNetwork}</button>
+        <button onClick={addNetwork} title={`${s.addNetwork} (Ctrl+R)`}>
+          {s.addNetwork}
+        </button>
       </div>
 
       <div className="ld-body">
@@ -578,6 +710,7 @@ function ElementView(props: ElementViewProps) {
       <div {...common}>
         <OperandInput
           className="ld-operand"
+          placeholder="??.?"
           value={e.operand}
           autoFocus={props.autoFocus}
           onChange={(v) => props.onChange((x) => ({ ...x, operand: v }) as Element, `op:${e.id}`)}
@@ -741,6 +874,19 @@ function SymbolShape({ kind, flow, value }: { kind: SymbolKind; flow?: Flow; val
         </text>
       )}
     </>
+  );
+}
+
+/** Open branch (F8) and close branch (F9) icons. */
+function BranchIcon({ open }: { open?: boolean }) {
+  return (
+    <svg width={30} height={26} viewBox="0 0 30 26" aria-hidden>
+      {open ? (
+        <path className="wire" d="M 2 6 H 28 M 9 6 V 20 H 24 M 20 16 L 24 20 L 20 24" fill="none" />
+      ) : (
+        <path className="wire" d="M 2 6 H 28 M 4 20 H 21 V 6 M 17 10 L 21 6 L 25 10" fill="none" />
+      )}
+    </svg>
   );
 }
 
