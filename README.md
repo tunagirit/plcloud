@@ -5,9 +5,14 @@
 ### Web-based PLC engineering platform — write, simulate and deploy PLC programs right from your browser.
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-early%20development-orange.svg)](#-roadmap)
+[![Status](https://img.shields.io/badge/status-beta-orange.svg)](#-roadmap)
+[![Rust](https://img.shields.io/badge/built%20with-Rust-dea584.svg?logo=rust)](https://www.rust-lang.org/)
+[![WebAssembly](https://img.shields.io/badge/simulator-WebAssembly-654ff0.svg?logo=webassembly)](https://github.com/tunagirit/plcloudsim)
+[![Tauri](https://img.shields.io/badge/desktop-Tauri-24c8db.svg?logo=tauri)](https://tauri.app/)
+[![TypeScript](https://img.shields.io/badge/UI-TypeScript%20%2B%20React-3178c6.svg?logo=typescript)](https://www.typescriptlang.org/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#-contributing)
 [![Made in Türkiye](https://img.shields.io/badge/Made%20in-T%C3%BCrkiye-red.svg)](#)
+[![Renstek](https://img.shields.io/badge/by-Renstek-f07d19.svg)](https://github.com/tunagirit)
 
 **[🇬🇧 English](#-english)** · **[🇹🇷 Türkçe](#-türkçe)**
 
@@ -106,7 +111,7 @@ Other commands: `npm test` (unit tests), `npm run typecheck`, `npm run build` (s
 
 #### 🖥️ Desktop app
 
-The desktop app has the simulator built in (no browser, no separate process) and opens and saves `.st` files with native dialogs. It needs Rust 1.92+ and, on Linux, `libwebkit2gtk-4.1-dev librsvg2-dev libappindicator3-dev patchelf` ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
+The desktop app has the simulator built in (no browser, no separate process) and opens and saves `.plc200.json` projects with native dialogs. It needs Rust 1.92+ and, on Linux, `libwebkit2gtk-4.1-dev librsvg2-dev libappindicator3-dev patchelf` ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
 
 ```bash
 npm run sim            # once, as above
@@ -120,7 +125,7 @@ Pushing to the `release` branch builds installers for Windows, macOS and Linux o
 
 ```
 ┌──────────────────────── PLCloud (this repo) ────────────────────────┐
-│  React + TypeScript UI · CodeMirror editor · watch table            │
+│  React + TypeScript UI · portal · LAD editor                        │
 │                         │ JSON-RPC (docs/protocol.md)               │
 │            ┌────────────┴─────────────┐                             │
 │   in this browser                PLCloudSim on this computer        │
@@ -129,7 +134,7 @@ Pushing to the `release` branch builds installers for Windows, macOS and Linux o
              └────── PLCloudSim (Rust): compiler + virtual PLC ───────┘
 ```
 
-The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. Ladder and FBD blocks are translated to Structured Text in PLCloud, and the whole project is compiled as one source, so every language runs on the same compiler and simulator.
+The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. The ladder program is translated to Structured Text in PLCloud and compiled by the PLCloudSim compiler (Rust, as WebAssembly in the browser), so the editor and the simulator always agree.
 
 ### 🤝 Contributing
 
@@ -233,7 +238,7 @@ Diğer komutlar: `npm test` (birim testleri), `npm run typecheck`, `npm run buil
 
 #### 🖥️ Masaüstü uygulaması
 
-Masaüstü uygulamasında simülatör yerleşiktir (tarayıcı ya da ayrı bir süreç gerekmez); `.st` dosyalarını işletim sisteminin pencereleriyle açar ve kaydeder. Rust 1.92+ ve Linux'ta `libwebkit2gtk-4.1-dev librsvg2-dev libappindicator3-dev patchelf` gerekir ([Tauri ön koşulları](https://v2.tauri.app/start/prerequisites/)).
+Masaüstü uygulamasında simülatör yerleşiktir (tarayıcı ya da ayrı bir süreç gerekmez); `.plc200.json` projelerini işletim sisteminin pencereleriyle açar ve kaydeder. Rust 1.92+ ve Linux'ta `libwebkit2gtk-4.1-dev librsvg2-dev libappindicator3-dev patchelf` gerekir ([Tauri ön koşulları](https://v2.tauri.app/start/prerequisites/)).
 
 ```bash
 npm run sim            # bir kere, yukarıdaki gibi
@@ -243,7 +248,7 @@ npm run tauri build    # kurulum dosyaları src-tauri/target/release/bundle/ iç
 
 `release` dalına gönderim yapıldığında GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derler ve `src-tauri/tauri.conf.json` içindeki sürüm adıyla yayımlar (bir `v*` etiketi aynısını taslak sürüm olarak yapar). Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
 
-Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder ve FBD blokları PLCloud içinde Structured Text'e çevrilir ve projenin tamamı tek bir kaynak olarak derlenir; böylece her dil aynı derleyici ve simülatörde çalışır.
+Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder programı PLCloud içinde Structured Text'e çevrilir ve PLCloudSim derleyicisi (Rust; tarayıcıda WebAssembly) tarafından derlenir; böylece editör ve simülatör her zaman aynı fikirdedir.
 
 ### 🤝 Katkıda Bulunma
 

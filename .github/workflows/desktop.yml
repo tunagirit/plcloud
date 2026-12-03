@@ -84,13 +84,18 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
-          releaseName: PLCloud ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseName: PLCloud ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }} (beta)
           releaseCommitish: ${{ github.sha }}
           releaseBody: |
+            ⚠️ **Beta.** PLCloud is being rebuilt step by step: this version has the portal (existing / new / ready projects, hardware catalog of S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs, settings) and a new ladder editor with contacts and coils only (NO, NC, NOT, P, N, output, set, reset coils) with drag and drop: left/right of an element in series, below it a parallel branch. Timers, counters and the other instructions come back in the next versions. Expect changes and bugs; please report them in Issues.
+
+            ⚠️ **Beta sürüm.** PLCloud adım adım yeniden kuruluyor: bu sürümde portal (mevcut / yeni / hazır projeler, S7-200, S7-1200, S7-1500, ET 200SP, S7-300 ve S7-400 CPU kataloğu, ayarlar) ve yalnızca kontak ve bobinli yeni ladder editörü (NO, NC, NOT, P, N, çıkış, set, reset bobinleri) var; sürükle-bırak ile elemanın sağına/soluna seri, altına paralel kol. Zamanlayıcılar, sayıcılar ve diğer komutlar sonraki sürümlerde gelecek. Değişiklik ve hatalar olabilir; lütfen Issues'a bildirin.
+
             🖥️ PLCloud desktop app with the PLCloudSim simulator built in. Windows: `…_x64-setup.exe` or `.msi`. macOS: `.dmg` (`aarch64` = Apple Silicon, `x64` = Intel). Linux: `.AppImage`, `.deb` or `.rpm`.
 
             The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them (Windows: *More info → Run anyway*; macOS: right-click → *Open*).
 
             🖥️ PLCloudSim simülatörü yerleşik PLCloud masaüstü uygulaması. Windows: `…_x64-setup.exe` veya `.msi`. macOS: `.dmg`. Linux: `.AppImage`, `.deb` veya `.rpm`. Kurulum dosyaları henüz imzalı değil (Windows: *Ek bilgi → Yine de çalıştır*).
           releaseDraft: ${{ github.ref_type == 'tag' }}
+          prerelease: true
           args: ${{ matrix.args }}

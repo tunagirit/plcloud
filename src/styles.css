@@ -2921,3 +2921,14 @@ button.primary:hover:not(:disabled) {
   color: #6b7780;
   font-size: 12px;
 }
+.beta-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: #f07d19;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}

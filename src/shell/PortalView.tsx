@@ -71,7 +71,9 @@ export function PortalView(p: PortalViewProps) {
           <Logo size={44} />
           <span className="portal-brand-text">
             <span>Engineering</span>
-            <span className="muted">v{p.version}</span>
+            <span className="muted">
+              v{p.version} <span className="beta-tag">BETA</span>
+            </span>
           </span>
         </span>
         <span className="portal-claim">
