@@ -14,6 +14,8 @@ export interface Variable {
   comment: string;
   /** Omitted: VAR. */
   section?: Section;
+  /** Absolute address of a PLC tag (%I0.0, %MW10); omitted: none. */
+  address?: string;
 }
 
 export function parseVariable(v: Partial<Variable>): Variable {
@@ -24,6 +26,7 @@ export function parseVariable(v: Partial<Variable>): Variable {
     initial: v.initial ?? "",
     comment: v.comment ?? "",
     ...(section ? { section } : {}),
+    ...(typeof v.address === "string" && v.address.trim() ? { address: v.address.trim() } : {}),
   };
 }
 

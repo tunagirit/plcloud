@@ -6,7 +6,7 @@ import { type FbdBlock, type FbdInput, blockInput, operandInput } from "../fbd/m
 import { LADDER_EXAMPLES } from "../ladder/examples";
 import { type Element, newId } from "../ladder/model";
 import { EXAMPLES } from "../examples";
-import { type Language, type Project, fbdBlock, ladderBlock, newProject, stBlock } from "./model";
+import { type Language, type Project, fbdBlock, ladderBlock, newDataBlock, newProject, numbered, stBlock } from "./model";
 
 const v = (name: string, type: string, comment = "", initial = "", section?: Variable["section"]): Variable => ({
   name,
@@ -15,6 +15,8 @@ const v = (name: string, type: string, comment = "", initial = "", section?: Var
   comment,
   ...(section ? { section } : {}),
 });
+
+const tag = (name: string, type: string, address: string, comment = ""): Variable => ({ name, type, initial: "", comment, address });
 
 // Ladder helpers
 const no = (operand: string): Element => ({ kind: "contact", id: newId(), type: "no", operand });
@@ -78,37 +80,54 @@ END_FUNCTION
     version: 1,
     name: "Main",
     comment: "Conveyor 2 starts when conveyor 1 is up to speed.",
-    variables: [
-      v("Start1", "BOOL", "start conveyor 1"),
-      v("Stop1", "BOOL", "stop both, normally closed", "TRUE"),
-      v("Overload1", "BOOL"),
-      v("Overload2", "BOOL"),
-      v("Conveyor1", "BOOL"),
-      v("Conveyor2", "BOOL"),
-      v("SpeedRaw", "INT", "analog input"),
-      v("Speed", "REAL", "belt speed in mm/s"),
-      v("Alarm", "BOOL"),
-    ],
+    variables: [],
     networks: [
       fnet(
         "Conveyor 1",
-        [fb("Motor", ["Start1", "Stop1", "Overload1"], { instance: "M1", outputs: { Running: "Conveyor1" } }, motorPins)],
-        "Set Start1 to TRUE, then back to FALSE.",
+        [
+          fb(
+            "Motor",
+            ["Start1", operandInput("Stop", true), "Overload1"],
+            { instance: "Motor1_DB", outputs: { Running: "Conveyor1" } },
+            motorPins,
+          ),
+        ],
+        "Switch on %I0.0 (Start1) for a moment. %I0.1 (Stop) stops both conveyors.",
       ),
       fnet("Conveyor 2 follows when conveyor 1 is up to speed", [
-        fb("Motor", ["M1.AtSpeed", "Stop1", "Overload2"], { instance: "M2", outputs: { Running: "Conveyor2" } }, motorPins),
+        fb(
+          "Motor",
+          ['"Motor1_DB".AtSpeed', operandInput("Stop", true), "Overload2"],
+          { instance: "Motor2_DB", outputs: { Running: "Conveyor2" } },
+          motorPins,
+        ),
       ]),
       fnet("Belt speed", [fb("Scale", ["SpeedRaw", "1500.0"], { outputs: { RET_VAL: "Speed" } }, ["Raw", "Max"])]),
-      fnet("Alarm", [fb("ASSIGN", [fb("OR", ["M1.Fault", "M2.Fault"])], { operand: "Alarm" })]),
+      fnet("Alarm", [fb("ASSIGN", [fb("OR", ['"Motor1_DB".Fault', '"Motor2_DB".Fault'])], { operand: "Alarm" })]),
     ],
   });
 
-  return {
+  const project: Project = {
     ...newProject("Conveyor line"),
-    comment: "A function block in ladder, a function in ST and the program in FBD, with a global tag.",
-    tags: [v("EmergencyStop", "BOOL", "TRUE = pressed")],
+    comment: "OB1 in FBD calls a function block in LAD (with two instance DBs) and a function in SCL.",
+    tags: [
+      tag("Start1", "BOOL", "%I0.0", "start conveyor 1"),
+      tag("Stop", "BOOL", "%I0.1", "stop both conveyors"),
+      tag("Overload1", "BOOL", "%I0.2", "motor protection conveyor 1"),
+      tag("Overload2", "BOOL", "%I0.3", "motor protection conveyor 2"),
+      tag("EmergencyStop", "BOOL", "%I0.7", "TRUE = pressed"),
+      tag("SpeedRaw", "INT", "%IW64", "analog input 0..27648"),
+      tag("Conveyor1", "BOOL", "%Q0.0", "contactor conveyor 1"),
+      tag("Conveyor2", "BOOL", "%Q0.1", "contactor conveyor 2"),
+      tag("Alarm", "BOOL", "%Q0.2", "alarm lamp"),
+      tag("Speed", "REAL", "%MD20", "belt speed in mm/s"),
+    ],
     blocks: [main, motor, scale],
   };
+  const numberedProject = numbered(project);
+  numberedProject.dbs.push(newDataBlock(numberedProject, "Motor1_DB", "Motor"));
+  numberedProject.dbs.push(newDataBlock(numberedProject, "Motor2_DB", "Motor"));
+  return numberedProject;
 }
 
 export interface ProjectExample {

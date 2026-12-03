@@ -985,6 +985,425 @@ body.resizing {
   background: #9a6700;
 }
 
+.tree-badge.ob {
+  background: #1f6feb;
+}
+
+.tree-badge.fb {
+  background: #1a7f37;
+}
+
+.tree-badge.fc {
+  background: #8250df;
+}
+
+.tree-badge.db {
+  background: #bf5a00;
+}
+
+.tree-badge.device {
+  background: #0b5394;
+}
+
+.tree-folder {
+  font-weight: 600;
+}
+
+.tree-caret {
+  width: 10px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.tree-icon {
+  width: 16px;
+  text-align: center;
+  flex: none;
+}
+
+.tree-add-item {
+  color: var(--accent);
+}
+
+/* ─── Dialogs ────────────────────────────────────────────────────────────── */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 16px;
+}
+
+.dialog {
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+}
+
+.dialog-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-weight: 600;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.add-block-body {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px;
+}
+
+.add-block-tiles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.add-block-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 10px;
+  border-radius: 6px;
+}
+
+.add-block-tile.selected {
+  border-color: var(--accent);
+  background: var(--selection);
+}
+
+.add-block-tile .tree-badge {
+  font-size: 13px;
+  padding: 4px 6px;
+}
+
+.add-block-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.add-block-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.add-block-form p {
+  margin: 0;
+}
+
+.add-block-number {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.add-block-number legend {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+
+.add-block-number input[type="number"] {
+  width: 100px;
+}
+
+.add-block-number label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ld-problem-text {
+  color: var(--fault);
+  font-size: 13px;
+  margin: 4px 0;
+}
+
+@media (max-width: 600px) {
+  .add-block-body {
+    grid-template-columns: 1fr;
+  }
+
+  .add-block-tiles {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+/* ─── Addresses, DBs, the CPU ────────────────────────────────────────────── */
+
+.operand-hint {
+  position: absolute;
+  font: 10px/1 ui-monospace, Menlo, monospace;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.ld-operand-hint,
+.ld-instance-hint {
+  top: -10px;
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.fbd-operand-hint {
+  text-align: right;
+  padding-right: 4px;
+}
+
+.fbd-label-hint {
+  text-align: center;
+}
+
+input.var-address {
+  width: 90px;
+  font-family: ui-monospace, monospace;
+}
+
+.var-monitor {
+  font-family: ui-monospace, monospace;
+  color: var(--run);
+  min-width: 70px;
+}
+
+.db-number {
+  width: 80px;
+}
+
+.db-instance {
+  max-width: 720px;
+}
+
+.io-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.task-card-cpu {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 8px;
+}
+
+.cpu-module {
+  border: 1px solid #2f3b48;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #3a4552, #2a333d);
+  color: #e8edf3;
+  padding: 10px 12px;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cpu-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cpu-head strong {
+  display: block;
+  font-size: 15px;
+}
+
+.cpu-head .muted {
+  color: #b6c2cf;
+}
+
+.cpu-leds {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cpu-led {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #b6c2cf;
+}
+
+.cpu-led-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: #556170;
+}
+
+.cpu-led.run.on .cpu-led-dot {
+  background: #3fd16b;
+  box-shadow: 0 0 6px #3fd16b;
+}
+
+.cpu-led.stop.on .cpu-led-dot {
+  background: #f0b429;
+  box-shadow: 0 0 6px #f0b429;
+}
+
+.cpu-led.error.on .cpu-led-dot {
+  background: #ff5b5b;
+  box-shadow: 0 0 6px #ff5b5b;
+}
+
+.cpu-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.cpu-mode button {
+  padding: 1px 12px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.cpu-mode .muted {
+  color: #b6c2cf;
+}
+
+.io-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.io-title {
+  width: 22px;
+  font-weight: 700;
+  font-size: 12px;
+  padding-top: 6px;
+}
+
+.io-bits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+}
+
+.io-bit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 54px;
+  padding: 4px 2px;
+  border-radius: 4px;
+  border: 1px solid #4a5665;
+  background: #222a33;
+  color: #e8edf3;
+  font-size: 11px;
+}
+
+button.io-bit {
+  cursor: pointer;
+}
+
+button.io-bit:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.io-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #48535f;
+}
+
+.io-bit.on .io-dot {
+  background: #3fd16b;
+  box-shadow: 0 0 6px #3fd16b;
+}
+
+.io-bit.dq.on .io-dot {
+  background: #ffb02e;
+  box-shadow: 0 0 6px #ffb02e;
+}
+
+.io-label {
+  font-family: ui-monospace, monospace;
+}
+
+.io-tag {
+  max-width: 50px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #b6c2cf;
+  font-size: 10px;
+}
+
+.io-analogs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.io-analog {
+  display: grid;
+  grid-template-columns: minmax(110px, auto) minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.io-value {
+  font-family: ui-monospace, monospace;
+  text-align: right;
+}
+
+.io-panel.compact .io-bit {
+  width: 48px;
+}
+
+.io-table {
+  max-width: 760px;
+}
+
+.io-table td.value {
+  color: var(--run);
+}
+
 .tree-actions {
   display: flex;
   justify-content: flex-end;

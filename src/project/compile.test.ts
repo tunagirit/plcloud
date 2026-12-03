@@ -4,7 +4,7 @@ import * as pkg from "../sim/pkg/plcloudsim_wasm.js";
 import type { Outline } from "../sim/types";
 import { compileProject, instancePaths, mapProjectDiagnostics, scopeValues } from "./compile";
 import { PROJECT_EXAMPLES } from "./examples";
-import { createProjectBlock, newProject, parseFile, parseProject, serializeProject, stBlock } from "./model";
+import { createProjectBlock, newDataBlock, newProject, parseFile, parseProject, serializeProject, stBlock } from "./model";
 
 beforeAll(async () => {
   const bytes = await readFile(new URL("../sim/pkg/plcloudsim_wasm_bg.wasm", import.meta.url));
@@ -39,7 +39,7 @@ describe("projects", () => {
     expect(sim.getBool("Conveyor2")).toBe(false);
     expect(sim.getNumber("Speed")).toBe(750);
     for (let i = 0; i < 205; i++) sim.scan(10);
-    expect(sim.getBool("M1.AtSpeed")).toBe(true);
+    expect(sim.getBool("Motor1_DB.AtSpeed")).toBe(true);
     sim.scan(10);
     expect(sim.getBool("Conveyor2")).toBe(true);
     // The global emergency stop stops both.
@@ -107,9 +107,9 @@ describe("projects", () => {
   it("finds the instances of function blocks for monitoring", () => {
     const project = conveyor();
     const compiled = compileProject(project, outline);
-    expect(instancePaths(compiled, project).get("motor")).toEqual(["M1", "M2"]);
-    const values = { "M1.Running": 1, "M2.Running": 2, EmergencyStop: 3, Start1: 4 };
-    expect(scopeValues(values, "M2", compiled.context.globals)).toEqual({ Running: 2, EmergencyStop: 3 });
+    expect(instancePaths(compiled, project).get("motor")).toEqual(["Motor1_DB", "Motor2_DB"]);
+    const values = { "Motor1_DB.Running": 1, "Motor2_DB.Running": 2, EmergencyStop: 3, Start1: 4 };
+    expect(scopeValues(values, "Motor2_DB", compiled.context.globals)).toMatchObject({ Running: 2, EmergencyStop: 3, Start1: 4 });
   });
 
   it("checks new blocks of every kind and language", () => {
@@ -135,5 +135,66 @@ describe("projects", () => {
     expect("block" in block && block.block.language).toBe("st");
     expect(() => parseProject("{}")).toThrow(/not a PLCloud project/);
     expect(stBlock("x").language).toBe("st");
+  });
+
+  it("resolves S7 addresses, data blocks and instance DBs", () => {
+    const project = newProject("S7", stBlock(`PROGRAM Main
+"Motor_DB"(Go := %I0.1);
+%Q0.0 := "Start" AND NOT %I0.1;
+"Data".Count := "Data".Count + 1;
+%MW10 := "Data".Count;
+%Q0.1 := "Motor_DB".Q;
+END_PROGRAM
+`));
+    project.blocks.push(stBlock(`FUNCTION_BLOCK Motor
+VAR_INPUT Go : BOOL; END_VAR
+VAR_OUTPUT Q : BOOL; END_VAR
+Q := Go;
+END_FUNCTION_BLOCK
+`));
+    project.tags.push({ name: "Start", type: "BOOL", initial: "", comment: "", address: "%I0.0" });
+    const data = newDataBlock(project, "Data");
+    data.variables.push({ name: "Count", type: "INT", initial: "5", comment: "" });
+    project.dbs.push(data);
+    project.dbs.push(newDataBlock(project, "Motor_DB", "Motor"));
+    const compiled = compileProject(project, outline);
+    expect(compiled.problems).toEqual([]);
+    expect(check(compiled.source)).toEqual([]);
+    expect(project.dbs.map((d) => d.number)).toEqual([1, 2]);
+    expect(project.blocks.map((b) => b.number)).toEqual([1, undefined]);
+    const sim = new pkg.Simulator();
+    sim.loadSt(compiled.source);
+    sim.start();
+    sim.setBool("Start", true);
+    sim.scan(10);
+    expect(sim.getBool("_ldQ0_0")).toBe(true);
+    sim.setBool("_ldI0_1", true);
+    sim.scan(10);
+    expect(sim.getBool("_ldQ0_0")).toBe(false);
+    expect(sim.getBool("_ldQ0_1")).toBe(true);
+    expect(sim.getNumber("_ldMW10")).toBe(7);
+    // The CPU's inputs exist even when nothing uses them.
+    expect(compiled.source).toContain("_ldI1_5 : BOOL;");
+    // Errors in SCL are shown at the right place despite the replaced addresses.
+    const st = project.blocks[0];
+    if (st.language !== "st") throw new Error("expected ST");
+    st.source = st.source.replace("%MW10 := ", "%MW10 := Nope + ");
+    const again = compileProject(project, outline);
+    const problems = mapProjectDiagnostics(again, check(again.source));
+    const at = problems[0].at;
+    expect(at.kind === "block" && st.source.slice(at.from, at.to)).toBe("Nope");
+  });
+
+  it("checks tag addresses", () => {
+    const project = newProject();
+    project.tags.push({ name: "A", type: "INT", initial: "", comment: "", address: "%I0.0" });
+    project.tags.push({ name: "B", type: "INT", initial: "", comment: "", address: "%MW10" });
+    project.tags.push({ name: "C", type: "BOOL", initial: "", comment: "", address: "%M11.0" });
+    project.tags.push({ name: "D", type: "BOOL", initial: "", comment: "", address: "%X1" });
+    expect(compileProject(project, outline).problems.map((p) => p.message)).toEqual([
+      "a INT doesn't fit at %I0.0",
+      "%M11.0 overlaps the address of 'B'",
+      "invalid address '%X1': use e.g. %I0.0, %Q0.1, %M10.0, %MW20, %IW64",
+    ]);
   });
 });

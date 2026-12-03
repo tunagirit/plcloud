@@ -7,7 +7,7 @@ import { DRAG_TEMPLATE, LadderSymbol } from "../ladder/LadderEditor";
 import { DRAG_NEW } from "../fbd/FbdEditor";
 import { CATEGORIES, type Category, type EditorLanguage, INSTRUCTIONS, type Instruction, available } from "./instructions";
 
-export type CardTab = "instructions" | "watch";
+export type CardTab = "instructions" | "watch" | "cpu";
 
 /** What clicking or dragging an instruction inserts. */
 export type InsertItem =
@@ -24,6 +24,7 @@ export function TaskCard({
   blockName,
   onInsert,
   watch,
+  cpu,
   forcedCount,
 }: {
   s: Strings;
@@ -36,6 +37,8 @@ export function TaskCard({
   blockName: string;
   onInsert(item: InsertItem): void;
   watch: ReactNode;
+  /** The simulated CPU's inputs and outputs. */
+  cpu: ReactNode;
   forcedCount: number;
 }) {
   return (
@@ -48,11 +51,16 @@ export function TaskCard({
           {s.watch}
           {forcedCount > 0 && <span className="count forced-count">F {forcedCount}</span>}
         </button>
+        <button role="tab" aria-selected={tab === "cpu"} onClick={() => onTab("cpu")}>
+          {s.cpuTab}
+        </button>
       </header>
       {tab === "instructions" ? (
         <Instructions s={s} language={language} library={library} blockName={blockName} onInsert={onInsert} />
-      ) : (
+      ) : tab === "watch" ? (
         watch
+      ) : (
+        <div className="task-card-cpu">{cpu}</div>
       )}
     </aside>
   );

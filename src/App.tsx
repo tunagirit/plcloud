@@ -30,7 +30,10 @@ import {
   PROJECT_EXTENSION,
   type Project,
   blockInfo,
+  type DataBlock,
+  cpu as cpuOfProject,
   createProjectBlock,
+  newDataBlock,
   exportBlock,
   fbdBlock,
   ladderBlock,
@@ -39,9 +42,15 @@ import {
   parseProject,
   serializeProject,
   stBlock,
-  uniqueName,
 } from "./project/model";
-import { ProjectTree, type Selected, kindName } from "./project/ProjectTree";
+import { LANGUAGE_SHORT, ProjectTree, type Selected, kindName } from "./project/ProjectTree";
+import { AddBlockDialog, type NewBlock } from "./project/AddBlockDialog";
+import { DbEditor, type InstanceRow } from "./project/DbEditor";
+import { IoPanel } from "./project/IoPanel";
+import { nameNewInstances } from "./project/instances";
+import { CPUS, blockTitle, normalizeAddress, prefixOf } from "./project/s7";
+import { OperandHints } from "./graphical/ui";
+import { formatValue } from "./sim/values";
 import { TagTable } from "./project/TagTable";
 import { useProject } from "./project/useProject";
 import { type Menu, MenuBar } from "./shell/MenuBar";
@@ -127,10 +136,16 @@ function lineColumn(text: string, offset: number): string {
 
 function describe(s: Strings, compiled: CompiledProject, project: Project, p: ProjectProblem): string {
   const at = p.at;
-  if (at.kind === "tag") return `${s.plcTags} · ${s.inTag(at.index + 1)}`;
+  if (at.kind === "tag") return `${s.defaultTagTable} · ${s.inTag(at.index + 1)}`;
   if (at.kind === "project") return s.inProject;
+  if (at.kind === "db") {
+    const d = project.dbs.find((x) => x.id === at.db);
+    const name = d ? blockTitle(d.name, "DB", d.number) : "DB";
+    return at.index !== undefined ? `${name} · ${s.inVariables(at.index + 1)}` : name;
+  }
   const b = compiled.blocks.find((x) => x.id === at.block);
-  const name = b?.name || "?";
+  const pb = project.blocks.find((x) => x.id === at.block);
+  const name = b ? blockTitle(b.name || "?", prefixOf(b.kind), pb?.number) : "?";
   if (at.at) {
     const l: Location = at.at;
     const part =
@@ -155,7 +170,7 @@ interface Layout {
   showBottom: boolean;
 }
 
-const DEFAULT_LAYOUT: Layout = { tree: 210, card: 330, bottom: 170, showTree: true, showCard: true, showBottom: true };
+const DEFAULT_LAYOUT: Layout = { tree: 250, card: 330, bottom: 170, showTree: true, showCard: true, showBottom: true };
 
 function initialLayout(): Layout {
   try {
@@ -207,7 +222,7 @@ export function App() {
   const [ladderInsert, setLadderInsert] = useState<{ template: Template; seq: number }>();
   const [fbdInsert, setFbdInsert] = useState<{ type: string; seq: number }>();
   const [editorCommand, setEditorCommand] = useState<EditorCommand>();
-  const [addRequest, setAddRequest] = useState(0);
+  const [addingBlock, setAddingBlock] = useState(false);
   const [bottomTab, setBottomTab] = useState<{ tab: "problems" | "output"; seq: number }>();
   const [simModule, setSimModule] = useState<SimModule | null>(null);
   const [diagnosed, setDiagnosed] = useState<ProjectProblem[]>([]);
@@ -448,12 +463,43 @@ export function App() {
   const chosen = info ? instanceChoice[info.name.toLowerCase()] : undefined;
   const instance = chosen && instances.includes(chosen) ? chosen : instances[0];
   /** Live values as seen from the block, or `null` when there is nothing to show. */
+  /** Values also by address (%I0.0), for operands written as addresses. */
+  const addressed = useMemo(() => {
+    const out = { ...values };
+    for (const [address, name] of compiled.addresses.tags) if (values[name]) out[address] = values[name];
+    for (const [name, v] of compiled.addresses.image) if (values[name]) out[v.address] = values[name];
+    return out;
+  }, [values, compiled.addresses]);
   const blockValues = useMemo(() => {
     if (!monitoring || !info) return null;
     if (info.kind === "function") return null;
-    if (info.kind === "function_block") return instance ? scopeValues(values, instance, compiled.context.globals) : null;
-    return values;
-  }, [monitoring, info, instance, values, compiled.context.globals]);
+    if (info.kind === "function_block") return instance ? scopeValues(addressed, instance, compiled.context.globals) : null;
+    return addressed;
+  }, [monitoring, info, instance, addressed, compiled.context.globals]);
+
+  /** Above an operand: the address of its tag, or the tag of its address. */
+  const operandHint = useCallback(
+    (operand: string) => {
+      const text = operand.trim();
+      if (!text) return undefined;
+      const address = normalizeAddress(text);
+      if (address) {
+        const tag = compiled.addresses.tags.get(address);
+        return tag ? `"${tag}"` : undefined;
+      }
+      const name = text.replace(/"/g, "").toLowerCase();
+      const tag = project.tags.find((x) => x.name.trim().toLowerCase() === name && x.address);
+      return tag ? normalizeAddress(tag.address!) ?? undefined : undefined;
+    },
+    [compiled.addresses, project.tags],
+  );
+
+  const db = project.dbs.find((d) => d.id === selected);
+  const monitorValue = (name: string) => {
+    if (!monitoring) return undefined;
+    const v = values[name];
+    return v ? formatValue(v) : undefined;
+  };
 
   const stDiagnostics: EditorDiagnostic[] = useMemo(
     () =>
@@ -470,7 +516,7 @@ export function App() {
   const problemCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of allProblems) {
-      const key = p.at.kind === "block" ? p.at.block : p.at.kind === "tag" ? "tags" : "";
+      const key = p.at.kind === "block" ? p.at.block : p.at.kind === "tag" ? "tags" : p.at.kind === "db" ? p.at.db : "";
       if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return counts;
@@ -481,6 +527,76 @@ export function App() {
     for (const p of allProblems) if (p.at.kind === "tag") map.set(`tag:${p.at.index}`, [...(map.get(`tag:${p.at.index}`) ?? []), p.message]);
     return map;
   }, [allProblems]);
+
+  const dbProblems = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const p of allProblems) {
+      if (p.at.kind !== "db" || p.at.db !== selected) continue;
+      const key = p.at.index === undefined ? "db" : `db:${p.at.index}`;
+      map.set(key, [...(map.get(key) ?? []), p.message]);
+    }
+    return map;
+  }, [allProblems, selected]);
+
+  /** Interface of the FB an instance DB belongs to. */
+  const instanceRows = (d: DataBlock): InstanceRow[] => {
+    const type = d.instanceOf.trim();
+    const standard: Record<string, [string, string, string][]> = {
+      TON: [["IN", "BOOL", "input"], ["PT", "TIME", "input"], ["Q", "BOOL", "output"], ["ET", "TIME", "output"]],
+      CTU: [["CU", "BOOL", "input"], ["R", "BOOL", "input"], ["PV", "INT", "input"], ["Q", "BOOL", "output"], ["CV", "INT", "output"]],
+      CTD: [["CD", "BOOL", "input"], ["LD", "BOOL", "input"], ["PV", "INT", "input"], ["Q", "BOOL", "output"], ["CV", "INT", "output"]],
+      R_TRIG: [["CLK", "BOOL", "input"], ["Q", "BOOL", "output"]],
+      SR: [["S1", "BOOL", "input"], ["R", "BOOL", "input"], ["Q1", "BOOL", "output"]],
+      RS: [["S", "BOOL", "input"], ["R1", "BOOL", "input"], ["Q1", "BOOL", "output"]],
+    };
+    standard.TOF = standard.TP = standard.TON;
+    standard.F_TRIG = standard.R_TRIG;
+    const std = standard[type.toUpperCase()];
+    if (std) return std.map(([name, t, section]) => ({ name, type: t, section }));
+    const fb = context.library.get(type.toLowerCase());
+    const statics = compiled.blocks.find((b) => b.name.toLowerCase() === type.toLowerCase())?.statics ?? [];
+    return [
+      ...(fb?.inputs ?? []).map((p) => ({ ...p, section: "input" })),
+      ...(fb?.outputs ?? []).map((p) => ({ ...p, section: "output" })),
+      ...statics.map((v) => ({ ...v, section: "var" })),
+    ];
+  };
+
+  /** A ladder or FBD block changed; new timers and FB calls get their instance (DB). */
+  function changeProgram(id: string, program: Parameters<typeof ps.setProgram>[1], merge?: string) {
+    const b = project.blocks.find((x) => x.id === id);
+    if (!b || b.language === "st") return;
+    const used = new Set([
+      ...project.blocks.map((x) => blockInfo(x).name),
+      ...project.dbs.map((x) => x.name),
+      ...project.tags.map((x) => x.name.trim()),
+    ]);
+    const result = nameNewInstances(b.program, program, b.language, context.library, used);
+    ps.setProgram(id, result.program, result.dbs.length > 0 ? undefined : merge);
+    if (result.dbs.length > 0) {
+      ps.update((p) => {
+        const dbs = [...p.dbs];
+        for (const x of result.dbs) {
+          dbs.push(newDataBlock({ ...p, dbs }, x.name, x.type));
+          addLog(s.instanceCreated(x.name, x.type));
+        }
+        return { ...p, dbs };
+      });
+    }
+  }
+
+  function addBlock(nb: NewBlock) {
+    setAddingBlock(false);
+    if (nb.kind === "db") {
+      const d = { ...newDataBlock(project, nb.name, nb.instanceOf), number: nb.number };
+      ps.update((p) => ({ ...p, dbs: [...p.dbs, d] }));
+      select(d.id);
+      return;
+    }
+    const added = { ...createProjectBlock(nb.language, nb.kind, nb.name), number: nb.number };
+    ps.update((p) => ({ ...p, blocks: [...p.blocks, added] }));
+    select(added.id);
+  }
 
   function select(next: Selected) {
     setSelected(next);
@@ -632,6 +748,8 @@ export function App() {
     if (at.kind === "tag") {
       select("tags");
       setTagReveal({ index: at.index, seq: Date.now() });
+    } else if (at.kind === "db") {
+      select(at.db);
     } else if (at.kind === "block") {
       select(at.block);
       if (at.at) setReveal({ block: at.block, at: at.at, seq: Date.now() });
@@ -734,6 +852,23 @@ export function App() {
   const targetName = target === "app" ? s.targetApp : target === "browser" ? s.targetBrowser : s.targetLocal;
   const forcedCount = shownTags.filter((x) => x.forced).length;
 
+  const ioPanel = (compact: boolean) => (
+    <IoPanel
+      s={s}
+      cpu={cpuOfProject(project)}
+      deviceName={project.device.name}
+      tags={project.tags}
+      values={values}
+      connected={connected}
+      loaded={loaded}
+      state={plcState}
+      compact={compact}
+      onWrite={write}
+      onStart={start}
+      onStop={stop}
+    />
+  );
+
   const menus: Menu[] = [
     {
       label: s.menuProject,
@@ -743,10 +878,7 @@ export function App() {
         { label: s.save, shortcut: shortcut("S"), action: saveFile },
         ...(IN_APP ? [{ label: s.saveAs, shortcut: shortcut("Shift+S"), action: () => void saveNative(true) }] : []),
         "separator",
-        { label: s.addBlockMenu, action: () => {
-          setLayout((l) => ({ ...l, showTree: true }));
-          setAddRequest(Date.now());
-        } },
+        { label: s.addNewBlock, action: () => setAddingBlock(true) },
         { label: s.exportBlockMenu, disabled: !block, action: () => block && void exportSelected(block.id) },
         "separator",
         { label: s.portalView, action: () => setPortal(true) },
@@ -811,12 +943,16 @@ export function App() {
   ];
 
   const tabLabel = (id: Selected) => {
-    if (id === "tags") return { badge: "TAG", cls: "tags", name: s.plcTags, lang: "" };
+    if (id === "tags") return { badge: "TAG", cls: "tags", name: s.defaultTagTable, lang: "" };
+    if (id === "device") return { badge: "CPU", cls: "device", name: s.deviceConfiguration, lang: "" };
+    const d = project.dbs.find((x) => x.id === id);
+    if (d) return { badge: "DB", cls: "db", name: blockTitle(d.name || "?", "DB", d.number), lang: "" };
     const b = project.blocks.find((x) => x.id === id);
     const i = b ? blockInfo(b) : null;
-    const short = i?.kind === "program" ? "PRG" : i?.kind === "function_block" ? "FB" : i?.kind === "function" ? "FC" : "ST";
-    return { badge: short, cls: i?.kind ?? "st", name: i?.name || "?", lang: b ? (b.language === "ladder" ? "LAD" : b.language.toUpperCase()) : "" };
+    const prefix = prefixOf(i?.kind ?? null);
+    return { badge: prefix, cls: prefix.toLowerCase(), name: blockTitle(i?.name || "?", prefix, b?.number), lang: b ? LANGUAGE_SHORT[b.language] : "" };
   };
+  const isOpen = (id: Selected) => id === "tags" || id === "device" || project.blocks.some((b) => b.id === id) || project.dbs.some((d) => d.id === id);
 
   return (
     <>
@@ -921,6 +1057,7 @@ export function App() {
         {fault && <span className="fault-text">{fault}</span>}
       </nav>
 
+      <OperandHints.Provider value={operandHint}>
       <main className="workspace" style={{ gridTemplateColumns: columns }}>
         {layout.showTree && (
           <>
@@ -931,24 +1068,19 @@ export function App() {
               problems={problemCounts}
               onSelect={select}
               onRename={(name) => ps.update((p) => ({ ...p, name }))}
-              onAdd={(language, kind, name) => {
-                const added = createProjectBlock(language, kind, uniqueName(project, name));
-                ps.update((p) => ({ ...p, blocks: [...p.blocks, added] }));
-                select(added.id);
-              }}
+              onAddBlock={() => setAddingBlock(true)}
               onDelete={(id) => {
-                ps.update((p) => ({ ...p, blocks: p.blocks.filter((b) => b.id !== id) }));
+                ps.update((p) => ({ ...p, blocks: p.blocks.filter((b) => b.id !== id), dbs: p.dbs.filter((d) => d.id !== id) }));
                 closeTab(id);
               }}
               onExport={(id) => void exportSelected(id)}
-              addRequest={addRequest}
             />
             <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("tree", d, done)} />
           </>
         )}
         <div className="editor-pane">
           <div className="editor-tabs" role="tablist">
-            {tabs.filter((id) => id === "tags" || project.blocks.some((b) => b.id === id)).map((id) => {
+            {tabs.filter(isOpen).map((id) => {
               const l = tabLabel(id);
               const n = problemCounts.get(id) ?? 0;
               return (
@@ -973,13 +1105,22 @@ export function App() {
           {selected !== null && (
             <div className="block-bar">
               {selected === "tags" ? (
-                <strong>{s.plcTags}</strong>
+                <strong>{s.plcTags} · {s.defaultTagTable}</strong>
+              ) : selected === "device" ? (
+                <strong>
+                  {project.device.name} [{cpuOfProject(project).name}] · {s.deviceConfiguration}
+                </strong>
+              ) : db ? (
+                <>
+                  <strong>{blockTitle(db.name || "?", "DB", db.number)}</strong>
+                  <span className="block-kind">{db.instanceOf ? s.instanceDbOf(db.instanceOf) : s.globalDb}</span>
+                </>
               ) : (
                 info && (
                   <>
-                    <strong>{info.name || "?"}</strong>
+                    <strong>{blockTitle(info.name || "?", prefixOf(info.kind), block?.number)}</strong>
                     <span className="block-kind">
-                      {info.kind ? kindName(s, info.kind) : "ST"} · {block ? languageName(block.language) : ""}
+                      {info.kind ? kindName(s, info.kind) : "SCL"} · {block ? languageName(block.language) : ""}
                     </span>
                     {monitoring && info.kind === "function_block" && (
                       <label className="block-instance">
@@ -1026,16 +1167,61 @@ export function App() {
               comment={project.comment}
               problems={tagProblems}
               reveal={tagReveal}
+              monitor={monitoring ? monitorValue : undefined}
               onChange={(next) => ps.update((p) => ({ ...p, tags: next }))}
               onComment={(comment) => ps.update((p) => ({ ...p, comment }))}
             />
+          )}
+          {db && (
+            <DbEditor
+              key={db.id}
+              s={s}
+              db={db}
+              rows={instanceRows(db)}
+              fbs={[...context.library.values()].filter((b) => b.kind === "function_block").map((b) => b.name)}
+              problems={dbProblems}
+              monitor={monitoring ? (name) => monitorValue(`${db.name.trim()}.${name}`) : undefined}
+              onChange={(next) => ps.update((p) => ({ ...p, dbs: p.dbs.map((d) => (d.id === next.id ? next : d)) }))}
+            />
+          )}
+          {selected === "device" && (
+            <div className="ladder device-view">
+              <div className="ld-scroll">
+                <section className="ld-program">
+                  <div className="ld-program-row">
+                    <label>
+                      {s.plcName}
+                      <input
+                        value={project.device.name}
+                        onChange={(e) => ps.update((p) => ({ ...p, device: { ...p.device, name: e.target.value } }))}
+                      />
+                    </label>
+                    <label>
+                      {s.cpuType}
+                      <select
+                        value={project.device.cpu}
+                        onChange={(e) => ps.update((p) => ({ ...p, device: { ...p.device, cpu: e.target.value } }))}
+                      >
+                        {CPUS.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.di} DI / {c.dq} DQ / {c.ai} AI{c.aq ? ` / ${c.aq} AQ` : ""})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <p className="ld-hint">{s.deviceIntro}</p>
+                  {ioPanel(false)}
+                </section>
+              </div>
+            </div>
           )}
           {block?.language === "ladder" && (
             <LadderEditor
               key={block.id}
               s={s}
               program={block.program}
-              onChange={(program, merge) => ps.setProgram(block.id, program, merge)}
+              onChange={(program, merge) => changeProgram(block.id, program, merge)}
               onUndo={() => ps.undo(block.id)}
               onRedo={() => ps.redo(block.id)}
               canUndo={ps.canUndo(block.id)}
@@ -1054,7 +1240,7 @@ export function App() {
               key={block.id}
               s={s}
               program={block.program}
-              onChange={(program, merge) => ps.setProgram(block.id, program, merge)}
+              onChange={(program, merge) => changeProgram(block.id, program, merge)}
               onUndo={() => ps.undo(block.id)}
               onRedo={() => ps.redo(block.id)}
               canUndo={ps.canUndo(block.id)}
@@ -1081,6 +1267,7 @@ export function App() {
               blockName={info?.name ?? ""}
               onInsert={insertItem}
               forcedCount={forcedCount}
+              cpu={ioPanel(true)}
               watch={
                 <WatchTable
                   s={s}
@@ -1096,6 +1283,7 @@ export function App() {
           </>
         )}
       </main>
+      </OperandHints.Provider>
 
       {layout.showBottom && (
         <>
@@ -1112,7 +1300,7 @@ export function App() {
         </span>
         {info && (
           <span className="muted">
-            {info.name} · {block ? languageName(block.language) : ""}
+            {blockTitle(info.name || "?", prefixOf(info.kind), block?.number)} · {block ? LANGUAGE_SHORT[block.language] : ""}
           </span>
         )}
         <span className="status-grow" />
@@ -1139,6 +1327,8 @@ export function App() {
         <span className="muted">v{VERSION}</span>
       </footer>
     </div>
+
+      {addingBlock && <AddBlockDialog s={s} project={project} onAdd={addBlock} onClose={() => setAddingBlock(false)} />}
 
       {portal && (
         <StartScreen

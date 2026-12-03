@@ -41,7 +41,9 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 - [x] 🧪 Software PLC simulator, in the browser or as a native app
 - [x] 📊 Watch table: live values, modify and force variables, live values on hover
 - [x] 🗂️ Projects: program, function blocks and functions in ST, LAD or FBD, with PLC tags
-- [ ] 🔧 Hardware configuration
+- [x] 🏭 S7-style engineering: OB/FB/FC/DB with numbers, %I/%Q/%M tags, instance DBs, SCL
+- [x] 🔧 Device configuration: S7-1200 CPU and a PLCSIM-like I/O panel (switch inputs, see outputs)
+- [ ] 📈 Saved watch/force tables, trend
 - [x] 🖥️ Desktop app (Tauri)
 - [x] 🪜 Ladder (LAD) editor with live power flow
 - [x] 🧩 Function Block Diagram (FBD) editor
@@ -63,10 +65,10 @@ PLCloud opens with a **start screen**: continue the last project, create a new o
 
 | Area | What it does |
 |---|---|
-| **Menu bar** | Project (new, open, save, add block, export block), Edit (undo, redo, convert to ST), View (panels, language), Online (simulator, connect, download, start, stop), Help |
-| **Project tree** (left) | PLC tags and blocks; click to open a block in a tab |
+| **Menu bar** | Project (new, open, save, add block, export block), Edit (undo, redo, convert to ST), View (panels, language), Online (simulation, go online, download to device, start/stop CPU), Help |
+| **Project tree** (left) | PLC_1 with *Device configuration*, *Program blocks* (OB, FB, FC, DB; *Add new block*) and *PLC tags*; click to open in a tab |
 | **Editor tabs** (middle) | Several blocks open at once; × or middle-click closes a tab |
-| **Task card** (right) | *Instructions*: searchable, by category, click to insert or drag onto a wire/input; your own blocks are listed too. *Watch table*: live values, modify, force |
+| **Task card** (right) | *Instructions*: searchable, by category, click to insert or drag onto a wire/input; your own blocks are listed too. *Watch table*: live values, modify, force. *CPU*: the simulated CPU with its inputs and outputs |
 | **Problems / Output** (bottom) | Click a problem to go to it |
 | **Status bar** | Project, unsaved changes, simulator, PLC state, scans |
 
@@ -169,7 +171,9 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 - [x] 🧪 Tarayıcıda veya yerel uygulama olarak çalışan yazılımsal PLC simülatörü
 - [x] 📊 İzleme tablosu: canlı değerler, değişken değiştirme ve zorlama (force), üzerine gelince canlı değer
 - [x] 🗂️ Projeler: ST, LAD veya FBD ile program, fonksiyon blokları ve fonksiyonlar, PLC tag'leri
-- [ ] 🔧 Donanım konfigürasyonu
+- [x] 🏭 S7 tarzı mühendislik: numaralı OB/FB/FC/DB, %I/%Q/%M tag'leri, instance DB'ler, SCL
+- [x] 🔧 Cihaz konfigürasyonu: S7-1200 CPU ve PLCSIM benzeri G/Ç paneli (girişleri değiştir, çıkışları gör)
+- [ ] 📈 Kayıtlı izleme/zorlama tabloları, trend
 - [x] 🖥️ Masaüstü uygulaması (Tauri)
 - [x] 🪜 Canlı enerji akışı gösteren Ladder (LAD) editörü
 - [x] 🧩 Function Block Diagram (FBD) editörü
@@ -191,10 +195,10 @@ PLCloud bir **başlangıç ekranıyla** açılır: son projeye devam edin, yeni 
 
 | Alan | Ne işe yarar |
 |---|---|
-| **Menü çubuğu** | Proje (yeni, aç, kaydet, blok ekle, bloğu dışa aktar), Düzenle (geri al, yinele, ST'ye dönüştür), Görünüm (paneller, dil), Online (simülatör, bağlan, yükle, başlat, durdur), Yardım |
-| **Proje ağacı** (sol) | PLC tag'leri ve bloklar; tıklanan blok bir sekmede açılır |
+| **Menü çubuğu** | Proje (yeni, aç, kaydet, blok ekle, bloğu dışa aktar), Düzenle (geri al, yinele, ST'ye dönüştür), Görünüm (paneller, dil), Online (simülasyon, online ol, cihaza yükle, CPU'yu başlat/durdur), Yardım |
+| **Proje ağacı** (sol) | *Cihaz konfigürasyonu*, *Program blokları* (OB, FB, FC, DB; *Yeni blok ekle*) ve *PLC tag'leri* ile PLC_1; tıklanan öğe bir sekmede açılır |
 | **Editör sekmeleri** (orta) | Aynı anda birden çok blok açık; × veya orta tık sekmeyi kapatır |
-| **Görev kartı** (sağ) | *Komutlar*: aranabilir, kategorili; tıklayınca eklenir ya da bir tele/girişe sürüklenir; kendi bloklarınız da listelenir. *İzleme tablosu*: canlı değerler, değiştirme, zorlama |
+| **Görev kartı** (sağ) | *Komutlar*: aranabilir, kategorili; tıklayınca eklenir ya da bir tele/girişe sürüklenir; kendi bloklarınız da listelenir. *İzleme tablosu*: canlı değerler, değiştirme, zorlama. *CPU*: girişleri ve çıkışlarıyla simüle CPU |
 | **Sorunlar / Çıktı** (alt) | Bir soruna tıklayınca yerine gidilir |
 | **Durum çubuğu** | Proje, kaydedilmemiş değişiklikler, simülatör, PLC durumu, tarama sayısı |
 

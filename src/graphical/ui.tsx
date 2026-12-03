@@ -1,6 +1,6 @@
 // Parts shared by the ladder and FBD editors.
 
-import { type CSSProperties, type InputHTMLAttributes, type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { type CSSProperties, type InputHTMLAttributes, type ReactNode, type RefObject, createContext, useContext, useEffect, useRef } from "react";
 import type { Strings } from "../i18n/strings";
 import type { GraphicalProgram, Location, Problem, Variable } from "./codegen";
 import type { BlockKind, Section } from "./library";
@@ -224,6 +224,9 @@ export function VariableTable({
   onChange,
   actions,
   addLabel,
+  addresses,
+  monitor,
+  newRow,
 }: {
   s: Strings;
   title: string;
@@ -236,8 +239,14 @@ export function VariableTable({
   onChange(variables: Variable[], merge?: string): void;
   actions?: ReactNode;
   addLabel?: string;
+  /** Show an address column (PLC tags). */
+  addresses?: boolean;
+  /** Live value of a variable while monitoring; omitted: no monitor column. */
+  monitor?: (name: string) => string | undefined;
+  /** The row added by the add button (default: an empty BOOL). */
+  newRow?: () => Variable;
 }) {
-  const setVar = (index: number, field: "name" | "type" | "initial" | "comment", value: string) => {
+  const setVar = (index: number, field: "name" | "type" | "initial" | "comment" | "address", value: string) => {
     const next = variables.slice();
     next[index] = { ...next[index], [field]: value };
     onChange(next, `${problemKey}:${index}:${field}`);
@@ -264,7 +273,9 @@ export function VariableTable({
             <th>{s.name}</th>
             {sections && <th>{s.section}</th>}
             <th>{s.type}</th>
+            {addresses && <th>{s.address}</th>}
             <th>{s.initialValue}</th>
+            {monitor && <th>{s.monitorValue}</th>}
             <th>{s.comment}</th>
             <th />
           </tr>
@@ -293,9 +304,21 @@ export function VariableTable({
                 <td>
                   <input aria-label={s.type} list="ld-types" value={v.type} onChange={(e) => setVar(i, "type", e.target.value)} />
                 </td>
+                {addresses && (
+                  <td>
+                    <input
+                      aria-label={s.address}
+                      className="var-address"
+                      placeholder="%I0.0"
+                      value={v.address ?? ""}
+                      onChange={(e) => setVar(i, "address", e.target.value)}
+                    />
+                  </td>
+                )}
                 <td>
                   <input aria-label={s.initialValue} value={v.initial} onChange={(e) => setVar(i, "initial", e.target.value)} />
                 </td>
+                {monitor && <td className="var-monitor">{monitor(v.name.trim())}</td>}
                 <td>
                   <input aria-label={s.comment} value={v.comment} onChange={(e) => setVar(i, "comment", e.target.value)} />
                 </td>
@@ -315,7 +338,10 @@ export function VariableTable({
         </tbody>
       </table>
       <div className="ld-vars-actions">
-        <button className="small" onClick={() => onChange([...variables, { name: "", type: "BOOL", initial: "", comment: "" }])}>
+        <button
+          className="small"
+          onClick={() => onChange([...variables, newRow ? newRow() : { name: "", type: "BOOL", initial: "", comment: "" }])}
+        >
           {addLabel ?? s.addVariable}
         </button>
         {actions}
@@ -323,6 +349,9 @@ export function VariableTable({
     </details>
   );
 }
+
+/** The address of a PLC tag, or the tag of an address, shown above an operand. */
+export const OperandHints = createContext<(operand: string) => string | undefined>(() => undefined);
 
 export function OperandInput({
   value,
@@ -342,7 +371,16 @@ export function OperandInput({
   placeholder?: string;
   label?: string;
 } & Pick<InputHTMLAttributes<HTMLInputElement>, "onFocus" | "onDragOver" | "onDragLeave" | "onDrop">) {
+  const hint = useContext(OperandHints)(value);
+  const hintStyle: CSSProperties | undefined =
+    style && typeof style.top === "number" ? { left: style.left, top: style.top - 11, width: style.width } : undefined;
   return (
+    <>
+    {hint && (
+      <span className={`operand-hint ${className.split(" ")[0]}-hint`} style={hintStyle} aria-hidden>
+        {hint}
+      </span>
+    )}
     <input
       {...events}
       className={`${className}${value.trim() ? "" : " empty"}`}
@@ -357,6 +395,7 @@ export function OperandInput({
       onDragStart={(e) => e.preventDefault()}
       onChange={(e) => onChange(e.target.value)}
     />
+    </>
   );
 }
 

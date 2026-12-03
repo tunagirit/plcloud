@@ -1,16 +1,16 @@
-// The project's blocks and PLC tags, on the left of the editor.
+// The project tree: the PLC with its device configuration, program blocks
+// (OB, FB, FC, DB) and PLC tags.
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Strings } from "../i18n/strings";
 import type { BlockKind } from "../graphical/library";
-import { IDENT } from "../graphical/codegen";
-import { type Language, type Project, blockInfo } from "./model";
+import { type Language, type Project, blockInfo, cpu } from "./model";
+import { blockTitle, prefixOf } from "./s7";
 
-/** What is shown in the editor: a block (by id) or the tag table. */
-export type Selected = string | "tags";
+/** What is shown in the editor: a block or DB (by id), the tag table or the device. */
+export type Selected = string | "tags" | "device";
 
-const KIND_SHORT: Record<BlockKind, string> = { program: "PRG", function_block: "FB", function: "FC" };
-const LANGUAGE_SHORT: Record<Language, string> = { st: "ST", ladder: "LAD", fbd: "FBD" };
+export const LANGUAGE_SHORT: Record<Language, string> = { st: "SCL", ladder: "LAD", fbd: "FBD" };
 
 export function ProjectTree({
   s,
@@ -19,39 +19,97 @@ export function ProjectTree({
   problems,
   onSelect,
   onRename,
-  onAdd,
+  onAddBlock,
   onDelete,
   onExport,
-  addRequest,
 }: {
   s: Strings;
   project: Project;
   selected: Selected;
-  /** Number of problems per block id, and for "tags". */
+  /** Number of problems per block or DB id, and for "tags". */
   problems: Map<string, number>;
   onSelect(selected: Selected): void;
   onRename(name: string): void;
-  onAdd(language: Language, kind: BlockKind, name: string): void;
+  onAddBlock(): void;
   onDelete(id: string): void;
   onExport(id: string): void;
-  /** Opens the add-block form when this changes (menu bar). */
-  addRequest?: number;
 }) {
-  const [adding, setAdding] = useState<{ name: string; kind: BlockKind; language: Language } | null>(null);
-  const hasProgram = project.blocks.some((b) => blockInfo(b).kind === "program");
-  const startAdding = () =>
-    setAdding({ name: hasProgram ? "Block" : "Main", kind: hasProgram ? "function_block" : "program", language: "ladder" });
-  useEffect(() => {
-    if (addRequest) startAdding();
-    // Only when a new request comes in.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addRequest]);
-  const nameOk = adding ? IDENT.test(adding.name.trim()) : false;
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setClosed((c) => {
+      const next = new Set(c);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const count = (key: string) => {
     const n = problems.get(key) ?? 0;
     return n > 0 ? <span className="tree-problems">⚠ {n}</span> : null;
   };
+
+  const folder = (key: string, icon: string, label: ReactNode, depth: number, children: ReactNode) => (
+    <li>
+      <button className="tree-item tree-folder" style={{ paddingLeft: 4 + depth * 14 }} aria-expanded={!closed.has(key)} onClick={() => toggle(key)}>
+        <span className="tree-caret">{closed.has(key) ? "▸" : "▾"}</span>
+        <span className="tree-icon">{icon}</span>
+        <span className="tree-name">{label}</span>
+      </button>
+      {!closed.has(key) && <ul>{children}</ul>}
+    </li>
+  );
+
+  const leaf = (
+    id: string,
+    depth: number,
+    icon: ReactNode,
+    name: string,
+    meta: string,
+    title: string,
+    actions?: { export?: boolean; delete?: string },
+  ) => (
+    <li key={id}>
+      <button
+        className={`tree-item${selected === id ? " selected" : ""}`}
+        style={{ paddingLeft: 18 + depth * 14 }}
+        onClick={() => onSelect(id)}
+        title={title}
+      >
+        {icon}
+        <span className="tree-name">{name}</span>
+        <span className="tree-meta">{meta}</span>
+        {count(id)}
+      </button>
+      {selected === id && actions && (
+        <span className="tree-actions">
+          {actions.export && (
+            <button className="small" onClick={() => onExport(id)} title={s.exportBlock} aria-label={s.exportBlock}>
+              ⤓
+            </button>
+          )}
+          {actions.delete && (
+            <button
+              className="small"
+              onClick={() => window.confirm(s.confirmDeleteBlock(actions.delete!)) && onDelete(id)}
+              title={s.deleteBlock}
+              aria-label={s.deleteBlock}
+            >
+              ✕
+            </button>
+          )}
+        </span>
+      )}
+    </li>
+  );
+
+  // Program blocks ordered like in engineering tools: OB, FB, FC, then DB, each by number.
+  const order: Record<BlockKind, number> = { program: 0, function_block: 1, function: 2 };
+  const blocks = [...project.blocks].sort((a, b) => {
+    const ka = blockInfo(a).kind;
+    const kb = blockInfo(b).kind;
+    return (ka ? order[ka] : 3) - (kb ? order[kb] : 3) || (a.number ?? 0) - (b.number ?? 0);
+  });
+  const dbs = [...project.dbs].sort((a, b) => a.number - b.number);
 
   return (
     <nav className="project-tree" aria-label={s.projectTree}>
@@ -63,108 +121,68 @@ export function ProjectTree({
         onChange={(e) => onRename(e.target.value)}
       />
       <ul>
-        <li>
-          <button
-            className={`tree-item${selected === "tags" ? " selected" : ""}`}
-            onClick={() => onSelect("tags")}
-            title={s.plcTagsHint}
-          >
-            <span className="tree-badge tags">TAG</span>
-            <span className="tree-name">{s.plcTags}</span>
-            <span className="tree-meta">{project.tags.length}</span>
-            {count("tags")}
-          </button>
-        </li>
-        {project.blocks.map((b) => {
-          const info = blockInfo(b);
-          return (
-            <li key={b.id}>
-              <button
-                className={`tree-item${selected === b.id ? " selected" : ""}`}
-                onClick={() => onSelect(b.id)}
-                title={`${info.name} · ${info.kind ? kindName(s, info.kind) : "ST"} · ${LANGUAGE_SHORT[b.language]}`}
-              >
-                <span className={`tree-badge ${info.kind ?? "st"}`}>{info.kind ? KIND_SHORT[info.kind] : "ST"}</span>
-                <span className="tree-name">{info.name || "?"}</span>
-                <span className="tree-meta">{LANGUAGE_SHORT[b.language]}</span>
-                {count(b.id)}
-              </button>
-              {selected === b.id && (
-                <span className="tree-actions">
-                  <button className="small" onClick={() => onExport(b.id)} title={s.exportBlock} aria-label={s.exportBlock}>
-                    ⤓
+        {folder(
+          "plc",
+          "▣",
+          <>
+            {project.device.name} <span className="muted">[{cpu(project).name}]</span>
+          </>,
+          0,
+          <>
+            {leaf("device", 1, <span className="tree-icon">⚙</span>, s.deviceConfiguration, "", s.deviceConfigurationHint)}
+            {folder(
+              "blocks",
+              "📁",
+              s.programBlocks,
+              1,
+              <>
+                <li>
+                  <button className="tree-item tree-add-item" style={{ paddingLeft: 32 }} onClick={onAddBlock}>
+                    <span className="tree-icon">＋</span>
+                    <span className="tree-name">{s.addNewBlock}</span>
                   </button>
-                  <button
-                    className="small"
-                    onClick={() => window.confirm(s.confirmDeleteBlock(info.name)) && onDelete(b.id)}
-                    title={s.deleteBlock}
-                    aria-label={s.deleteBlock}
-                  >
-                    ✕
-                  </button>
-                </span>
-              )}
-            </li>
-          );
-        })}
+                </li>
+                {blocks.map((b) => {
+                  const info = blockInfo(b);
+                  const prefix = prefixOf(info.kind);
+                  const title = blockTitle(info.name || "?", prefix, b.number);
+                  return leaf(
+                    b.id,
+                    2,
+                    <span className={`tree-badge ${prefix.toLowerCase()}`}>{prefix}</span>,
+                    title,
+                    LANGUAGE_SHORT[b.language],
+                    `${title} · ${info.kind ? kindName(s, info.kind) : "SCL"} · ${LANGUAGE_SHORT[b.language]}`,
+                    { export: true, delete: info.name },
+                  );
+                })}
+                {dbs.map((d) =>
+                  leaf(
+                    d.id,
+                    2,
+                    <span className="tree-badge db">DB</span>,
+                    blockTitle(d.name || "?", "DB", d.number),
+                    "",
+                    d.instanceOf ? s.instanceDbOf(d.instanceOf) : s.globalDb,
+                    { delete: d.name },
+                  ),
+                )}
+              </>,
+            )}
+            {folder(
+              "tags",
+              "📁",
+              s.plcTags,
+              1,
+              leaf("tags", 2, <span className="tree-icon">▤</span>, s.defaultTagTable, `${project.tags.length}`, s.plcTagsHint),
+            )}
+          </>,
+        )}
       </ul>
-      {adding ? (
-        <form
-          className="tree-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!nameOk) return;
-            onAdd(adding.language, adding.kind, adding.name.trim());
-            setAdding(null);
-          }}
-        >
-          <strong>{s.addBlockTitle}</strong>
-          <label>
-            {s.name}
-            <input
-              autoFocus
-              value={adding.name}
-              className={nameOk ? undefined : "invalid"}
-              onChange={(e) => setAdding({ ...adding, name: e.target.value })}
-            />
-          </label>
-          <label>
-            {s.blockKind}
-            <select value={adding.kind} onChange={(e) => setAdding({ ...adding, kind: e.target.value as BlockKind })}>
-              <option value="function_block">{s.kindFb}</option>
-              <option value="function">{s.kindFc}</option>
-              <option value="program">{s.kindProgram}</option>
-            </select>
-          </label>
-          <label>
-            {s.language}
-            <select value={adding.language} onChange={(e) => setAdding({ ...adding, language: e.target.value as Language })}>
-              <option value="ladder">LAD · {s.languageLadder}</option>
-              <option value="fbd">FBD · {s.languageFbd}</option>
-              <option value="st">ST · {s.languageSt}</option>
-            </select>
-          </label>
-          <div className="tree-add-buttons">
-            <button type="submit" className="primary" disabled={!nameOk}>
-              {s.add}
-            </button>
-            <button type="button" onClick={() => setAdding(null)}>
-              {s.cancel}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <button
-          className="tree-add-button"
-          onClick={startAdding}
-        >
-          {s.addBlock}
-        </button>
-      )}
     </nav>
   );
 }
 
 export function kindName(s: Strings, kind: BlockKind): string {
-  return kind === "program" ? s.kindProgram : kind === "function_block" ? s.kindFb : s.kindFc;
+  return kind === "program" ? s.kindOb : kind === "function_block" ? s.kindFb : s.kindFc;
 }

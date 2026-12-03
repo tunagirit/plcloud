@@ -15,12 +15,14 @@ import {
 import { compileFbd } from "../fbd/compile";
 import { compileLadder } from "../ladder/compile";
 import type { Diagnostic, Outline } from "../sim/types";
-import { type Language, type Project, blockInfo, stUnits } from "./model";
+import { type Language, type Project, type ProjectBlock, blockInfo, cpu, stUnits } from "./model";
+import { AddressMap, normalizeAddress, overlaps, parseAddress, typeFits } from "./s7";
 
 /** Where a problem is: in a block (graphical location or ST offset), the tag table or the project. */
 export type ProjectLocation =
   | { kind: "block"; block: string; at?: Location; from?: number; to?: number }
   | { kind: "tag"; index: number }
+  | { kind: "db"; db: string; index?: number }
   | { kind: "project" };
 
 export interface ProjectProblem {
@@ -53,6 +55,11 @@ export interface CompiledProject {
   /** Blocks that have problems of their own (their compiler diagnostics are left out). */
   failed: ReadonlySet<string>;
   tagLines: { from: number; to: number; index: number }[];
+  /** For SCL blocks with absolute addresses: offset in the compiled text → offset in the block. */
+  stMaps: Map<string, (offset: number) => number>;
+  dbLines: { from: number; to: number; db: string; index?: number }[];
+  /** How absolute addresses were resolved (tags and hidden process image). */
+  addresses: AddressMap;
 }
 
 /** Reads what an ST block declares; `null` while PLCloudSim is not loaded. */
@@ -60,11 +67,15 @@ export type OutlineFn = ((source: string) => Outline) | null;
 
 export function compileProject(project: Project, outline: OutlineFn): CompiledProject {
   const problems: ProjectProblem[] = [];
+  const addresses = new AddressMap(project.tags, cpu(project));
+  // Absolute addresses in SCL become names; offsets are mapped back for errors.
+  const sources = new Map<string, Replaced>();
+  for (const b of project.blocks) if (b.language === "st") sources.set(b.id, replaceAddresses(b.source, addresses));
   const outlines = new Map<string, Outline>();
   for (const b of project.blocks) {
     if (b.language === "st" && outline) {
       try {
-        outlines.set(b.id, outline(b.source));
+        outlines.set(b.id, outline(sources.get(b.id)!.text));
       } catch {
         // Keep going without this block's interface.
       }
@@ -75,6 +86,7 @@ export function compileProject(project: Project, outline: OutlineFn): CompiledPr
   const library = new Map<string, BlockInterface>();
   const globals = new Set<string>();
   for (const t of project.tags) if (t.name.trim()) globals.add(t.name.trim().toLowerCase());
+  for (const d of project.dbs) if (d.name.trim()) globals.add(d.name.trim().toLowerCase());
   for (const b of project.blocks) {
     if (b.language !== "st") {
       const i = graphicalInterface(b.program);
@@ -132,17 +144,91 @@ export function compileProject(project: Project, outline: OutlineFn): CompiledPr
     else if (seen.has(n.toLowerCase())) problems.push({ at, message: `'${n}' is declared twice` });
     if (!t.type.trim()) problems.push({ at, message: `type of '${n}' missing` });
     seen.add(n.toLowerCase());
+    if (t.address) {
+      const a = parseAddress(t.address);
+      if (!a) problems.push({ at, message: `invalid address '${t.address}': use e.g. %I0.0, %Q0.1, %M10.0, %MW20, %IW64` });
+      else if (t.type.trim() && !typeFits(a, t.type)) problems.push({ at, message: `a ${t.type.trim()} doesn't fit at ${normalizeAddress(t.address)}` });
+      else {
+        const other = project.tags.findIndex((u, j) => {
+          if (j >= index || !u.address) return false;
+          const b = parseAddress(u.address);
+          return b !== null && overlaps(a, b);
+        });
+        if (other >= 0) problems.push({ at, message: `${normalizeAddress(t.address)} overlaps the address of '${project.tags[other].name.trim()}'` });
+      }
+    }
   });
-  if (project.tags.length > 0) {
-    source += "VAR_GLOBAL\n";
-    project.tags.forEach((t, index) => {
-      const from = source.length;
-      source += globalLine(t);
-      tagLines.push({ from, to: source.length, index });
-      source += "\n";
+
+  // Data blocks.
+  const dbLines: CompiledProject["dbLines"] = [];
+  let types = "";
+  const dbGlobals: { line: string; db: string }[] = [];
+  project.dbs.forEach((d) => {
+    const at: ProjectLocation = { kind: "db", db: d.id };
+    const n = d.name.trim();
+    if (!IDENT.test(n)) {
+      problems.push({ at, message: n ? `invalid data block name '${n}'` : "data block name missing" });
+      return;
+    }
+    if (seen.has(n.toLowerCase()) || names.has(n.toLowerCase())) {
+      problems.push({ at, message: `'${n}' is used by another block or tag` });
+      return;
+    }
+    seen.add(n.toLowerCase());
+    if (project.dbs.some((o) => o !== d && o.number === d.number))
+      problems.push({ at, message: `another data block is also DB${d.number}` });
+    if (d.instanceOf) {
+      const type = d.instanceOf.trim();
+      const known = library.get(type.toLowerCase())?.kind === "function_block" || /^(TON|TOF|TP|CTU|CTD|CTUD|R_TRIG|F_TRIG|SR|RS)$/i.test(type);
+      if (!known) {
+        problems.push({ at, message: `'${type}' is not a function block of the project` });
+        return;
+      }
+      dbGlobals.push({ line: `    ${n} : ${type};`, db: d.id });
+      return;
+    }
+    const lines: { text: string; index: number }[] = [];
+    const local = new Set<string>();
+    d.variables.forEach((v, index) => {
+      const vat: ProjectLocation = { kind: "db", db: d.id, index };
+      const vn = v.name.trim();
+      if (!IDENT.test(vn)) problems.push({ at: vat, message: vn ? `invalid name '${vn}'` : "name missing" });
+      else if (local.has(vn.toLowerCase())) problems.push({ at: vat, message: `'${vn}' is declared twice` });
+      else if (!v.type.trim()) problems.push({ at: vat, message: `type of '${vn}' missing` });
+      else lines.push({ text: globalLine(v), index });
+      local.add(vn.toLowerCase());
     });
-    source += "END_VAR\n\n";
+    if (lines.length === 0) return;
+    const type = `_ldDB_${n}`;
+    types += `TYPE ${type} : STRUCT\n`;
+    for (const l of lines) {
+      const from = types.length;
+      types += `${l.text}\n`;
+      dbLines.push({ from, to: types.length, db: d.id, index: l.index });
+    }
+    types += "END_STRUCT; END_TYPE\n\n";
+    dbGlobals.push({ line: `    ${n} : ${type};`, db: d.id });
+  });
+  source += types;
+  // Graphical blocks may need process-image variables too: resolve their addresses first.
+  const programs2 = new Map(
+    project.blocks.filter((b) => b.language !== "st").map((b) => [b.id, withAddresses(b, addresses)] as const),
+  );
+  source += "VAR_GLOBAL\n";
+  project.tags.forEach((t, index) => {
+    const from = source.length;
+    source += globalLine(t);
+    tagLines.push({ from, to: source.length, index });
+    source += "\n";
+  });
+  for (const g of dbGlobals) {
+    const from = source.length;
+    source += `${g.line}\n`;
+    dbLines.push({ from, to: source.length, db: g.db });
   }
+  for (const [name, v] of addresses.image) source += `    ${name} : ${v.type}; (* ${v.address} *)\n`;
+  source += "END_VAR\n\n";
+  for (const name of addresses.image.keys()) globals.add(name.toLowerCase());
 
   // Blocks.
   const failed = new Set<string>();
@@ -152,11 +238,13 @@ export function compileProject(project: Project, outline: OutlineFn): CompiledPr
     let compiled: Compiled | undefined;
     let statics: CompiledBlock["statics"] = [];
     if (b.language === "st") {
-      text = b.source;
+      text = sources.get(b.id)!.text;
       const unit = outlines.get(b.id)?.units[0];
       statics = (unit?.variables ?? []).filter((v) => v.section === "var").map(({ name, type }) => ({ name, type }));
     } else {
-      compiled = b.language === "ladder" ? compileLadder(b.program, context) : compileFbd(b.program, context);
+      const resolved = programs2.get(b.id)!;
+      compiled =
+        resolved.language === "ladder" ? compileLadder(resolved.program, context) : compileFbd((resolved as typeof b & { language: "fbd" }).program, context);
       text = compiled.source;
       for (const p of compiled.problems) problems.push({ at: { kind: "block", block: b.id, at: p.at }, message: p.message });
       if (compiled.problems.length > 0) failed.add(b.id);
@@ -182,7 +270,47 @@ export function compileProject(project: Project, outline: OutlineFn): CompiledPr
     problems,
     failed,
     tagLines,
+    dbLines,
+    addresses,
+    stMaps: new Map([...sources].map(([id, r]) => [id, r.toOriginal])),
+  } as CompiledProject;
+}
+
+interface Replaced {
+  text: string;
+  /** Offset in `text` → offset in the original. */
+  toOriginal(offset: number): number;
+}
+
+function replaceAddresses(source: string, addresses: AddressMap): Replaced {
+  const shifts: { at: number; delta: number }[] = [];
+  let delta = 0;
+  // Only outside comments and strings.
+  const text = source.replace(/\(\*[\s\S]*?\*\)|\/\/[^\n]*|'(?:\$.|[^'$])*'|%[IQM][XBWD]?\d{1,5}(?:\.[0-7])?(?![\w.])/gi, (m, offset: number) => {
+    if (!m.startsWith("%")) return m;
+    const name = addresses.resolve(m);
+    if (!name) return m;
+    const replacement = `"${name}"`;
+    delta += replacement.length - m.length;
+    shifts.push({ at: offset + m.length + delta, delta });
+    return replacement;
+  });
+  return {
+    text,
+    toOriginal(offset) {
+      let d = 0;
+      for (const s of shifts) if (offset >= s.at) d = s.delta;
+      return Math.max(0, offset - d);
+    },
   };
+}
+
+/** A graphical block with its absolute addresses replaced by names. */
+function withAddresses(b: ProjectBlock, addresses: AddressMap): ProjectBlock {
+  if (b.language === "st") return b;
+  const json = JSON.stringify(b.program);
+  const replaced = addresses.replace(json);
+  return replaced === json ? b : ({ ...b, program: JSON.parse(replaced) } as ProjectBlock);
 }
 
 function globalLine(t: Variable): string {
@@ -201,12 +329,21 @@ export function mapProjectDiagnostics(compiled: CompiledProject, diagnostics: Di
       if (compiled.failed.has(block.id)) continue;
       const at: ProjectLocation = block.compiled
         ? { kind: "block", block: block.id, at: block.compiled.locate(d.from - block.from) }
-        : { kind: "block", block: block.id, from: d.from - block.from, to: Math.min(d.to, block.to) - block.from };
+        : {
+            kind: "block",
+            block: block.id,
+            from: (compiled.stMaps.get(block.id) ?? ((x: number) => x))(d.from - block.from),
+            to: (compiled.stMaps.get(block.id) ?? ((x: number) => x))(Math.min(d.to, block.to) - block.from),
+          };
       out.push({ at, message: d.message });
       continue;
     }
     const tag = compiled.tagLines.find((l) => d.from >= l.from && d.from <= l.to);
-    out.push({ at: tag ? { kind: "tag", index: tag.index } : { kind: "project" }, message: d.message });
+    const db = compiled.dbLines.find((l) => d.from >= l.from && d.from <= l.to);
+    out.push({
+      at: tag ? { kind: "tag", index: tag.index } : db ? { kind: "db", db: db.db, index: db.index } : { kind: "project" },
+      message: d.message,
+    });
   }
   return out;
 }
@@ -245,6 +382,11 @@ export function instancePaths(compiled: CompiledProject, project: Project): Map<
     }
   };
   visit(project.tags, "", 0);
+  visit(
+    project.dbs.filter((d) => d.instanceOf).map((d) => ({ name: d.name, type: d.instanceOf })),
+    "",
+    0,
+  );
   const main = compiled.blocks.find((b) => b.kind === "program");
   if (main) visit(main.statics, "", 0);
   return paths;

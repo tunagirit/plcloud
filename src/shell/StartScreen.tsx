@@ -44,7 +44,7 @@ export function StartScreen({
   const nameOk = name.trim() !== "";
 
   const groupLabel = (g: ExampleCard["group"]) =>
-    g === "project" ? s.examplesProjects : g === "st" ? "ST" : g === "ladder" ? "LAD" : "FBD";
+    g === "project" ? s.examplesProjects : g === "st" ? "SCL" : g === "ladder" ? "LAD" : "FBD";
 
   return (
     <div className="portal" role="dialog" aria-label={s.startScreen}>
@@ -127,7 +127,7 @@ export function StartScreen({
                 [
                   ["ladder", "LAD", s.languageLadder, s.ladderIntro],
                   ["fbd", "FBD", s.languageFbd, s.fbdIntro],
-                  ["st", "ST", s.languageSt, s.stIntro],
+                  ["st", "SCL", s.languageSt, s.stIntro],
                 ] as const
               ).map(([value, short, label, intro]) => (
                 <label key={value} className={`portal-language${language === value ? " selected" : ""}`}>
