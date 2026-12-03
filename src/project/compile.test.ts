@@ -277,3 +277,23 @@ describe("local variables (TEMP)", () => {
     expect(messages).toContain("'#Nope' is not in the interface of this block");
   });
 });
+
+describe("memory", () => {
+  it("bits, bytes and words share memory as in the CPU", () => {
+    const project = newProject();
+    const main = project.blocks[0];
+    if (main.language !== "ladder") throw new Error();
+    const mov = (IN: string, OUT: string) => ({ kind: "box" as const, id: newId(), type: "MOVE", instance: "", pins: { IN, OUT } });
+    main.program.networks = [
+      { id: newId(), title: "", comment: "", elements: [{ kind: "contact", id: newId(), type: "no", operand: "I0.0" }, mov("258", "VW0")] },
+      { id: newId(), title: "", comment: "", elements: [{ kind: "contact", id: newId(), type: "no", operand: "V1.1" }, { kind: "coil", id: newId(), type: "out", operand: "Q0.3" }] },
+      { id: newId(), title: "", comment: "", elements: [{ kind: "contact", id: newId(), type: "no", operand: "VB1" }] },
+    ];
+    const p = run(project);
+    p.set("I0.0", true);
+    p.scan();
+    p.scan();
+    expect(p.bool("Q0.3")).toBe(true);
+    expect(p.num("VB1")).toBe(2);
+  });
+});

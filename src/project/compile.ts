@@ -128,6 +128,12 @@ export function compileProject(project: Project): CompiledProject {
     return b.language === "ladder" ? rewriteLadder(b.program, resolver, library, add) : rewriteFbd(b.program, resolver, library, add);
   });
 
+  // Status chart: its addresses exist even when the program doesn't use them.
+  for (const row of project.chart) {
+    const a = parseAddress(row.address) ?? parseAddress(resolver.symbolAddress(row.address) ?? "");
+    if (a && a.area !== "T" && a.area !== "C" && !addressProblem(a, theCpu)) resolver.address(a);
+  }
+
   // Data block: initial values of V memory.
   const initial = new Map<string, string>();
   project.data.forEach((d, index) => {
@@ -170,7 +176,8 @@ export function compileProject(project: Project): CompiledProject {
   for (const [name, v] of resolver.image) {
     const init = initial.get(name);
     const from = source.length;
-    source += `    ${name} : ${v.type}${init ? ` := ${init}` : ""}; (* ${v.address} *)\n`;
+    // Located at its address, so VB0, VW0 and V0.0 share memory as in the CPU.
+    source += `    ${name} AT %${v.address} : ${v.type}${init ? ` := ${init}` : ""};\n`;
     const index = project.data.findIndex((d) => normalizeAddress(d.address) === v.address);
     if (init && index >= 0) dataLines.push({ from, to: source.length, index });
     globals.add(name.toLowerCase());
