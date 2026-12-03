@@ -39,7 +39,7 @@ export const LADDER_EXAMPLES: { name: string; create(): LadderProgram }[] = [
           [par([no("Start")], [no("Motor")]), no("Stop"), nc("Overload"), coil("Motor")],
           "Set Start to TRUE in the watch table, then back to FALSE: the motor keeps running until Stop goes FALSE.",
         ),
-        net("Count the starts", [pos("Motor"), box("CTU", "StartCounter", { R: "Overload", PV: "1000", CV: "Starts" })]),
+        net("Count the starts", [pos("Motor"), box("CTU", "StartCounter", { R: "Overload", PV: "1000" })]),
       ],
     }),
   },

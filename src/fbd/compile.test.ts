@@ -43,7 +43,7 @@ describe("FBD to ST", () => {
     const program = FBD_EXAMPLES[0].create();
     const tags = run(program, [{ write: { Start: true }, scans: 2 }, { write: { Start: false }, scans: 2 }]);
     expect(tags.Motor).toBe(true);
-    expect(tags.Starts).toBe(1);
+    expect(tags["StartCounter.CV"]).toBe(1);
   });
 
   it("blinks", () => {

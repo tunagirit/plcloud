@@ -24,7 +24,6 @@ END_VAR
     _ldT1 := Motor AND NOT _ldM1;
     _ldM1 := Motor;
     StartCounter(CU := _ldT1, R := Overload, PV := 1000);
-    Starts := StartCounter.CV;
 
 END_PROGRAM
 "

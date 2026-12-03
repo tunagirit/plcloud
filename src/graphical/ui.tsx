@@ -3,7 +3,7 @@
 import { type CSSProperties, type InputHTMLAttributes, type ReactNode, type RefObject, createContext, useContext, useEffect, useRef } from "react";
 import type { Strings } from "../i18n/strings";
 import type { GraphicalProgram, Location, Problem, Variable } from "./codegen";
-import type { BlockKind, Section } from "./library";
+import type { Section } from "./library";
 
 export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -130,62 +130,20 @@ const TYPES = [
   "TON", "TOF", "TP", "CTU", "CTD", "CTUD", "R_TRIG", "F_TRIG", "SR", "RS",
 ];
 
+/** The block's comment (its name is fixed: MAIN, SBR_0, …). */
 export function ProgramHeader<P extends GraphicalProgram>({
   s,
   program,
   onChange,
-  problems,
-  missing,
-  onDeclare,
 }: {
   s: Strings;
   program: P;
   onChange(program: P, merge?: string): void;
-  problems: Map<string, string[]>;
-  missing: number;
-  onDeclare(): void;
 }) {
-  const programProblem = problems.get("program");
-  const kind = program.kind ?? "program";
-  const setKind = (k: BlockKind) => {
-    const next: P = { ...program, kind: k === "program" ? undefined : k };
-    if (k === "function") next.returnType = program.returnType ?? "BOOL";
-    else delete next.returnType;
-    if (k === "program") next.variables = program.variables.map((v) => (v.section === "input" || v.section === "output" ? { ...v, section: undefined } : v));
-    onChange(next);
-  };
   return (
     <section className="ld-program">
       <div className="ld-program-row">
-        <label>
-          {s.programLabel}
-          <input
-            className={`ld-program-name${programProblem ? " invalid" : ""}`}
-            value={program.name}
-            title={programProblem?.join("\n")}
-            onChange={(e) => onChange({ ...program, name: e.target.value }, "name")}
-          />
-        </label>
-        <label>
-          {s.blockKind}
-          <select value={kind} onChange={(e) => setKind(e.target.value as BlockKind)}>
-            <option value="program">{s.kindProgram}</option>
-            <option value="function_block">{s.kindFb}</option>
-            <option value="function">{s.kindFc}</option>
-          </select>
-        </label>
-        {kind === "function" && (
-          <label title={s.returnTypeHint}>
-            {s.returnType}
-            <input
-              className="ld-return-type"
-              list="ld-types"
-              value={program.returnType ?? ""}
-              placeholder="VOID"
-              onChange={(e) => onChange({ ...program, returnType: e.target.value }, "returnType")}
-            />
-          </label>
-        )}
+        <strong className="ld-program-title">{program.name}</strong>
         <input
           className="ld-program-comment"
           placeholder={s.commentPlaceholder}
@@ -193,22 +151,6 @@ export function ProgramHeader<P extends GraphicalProgram>({
           onChange={(e) => onChange({ ...program, comment: e.target.value }, "comment")}
         />
       </div>
-      <VariableTable
-        s={s}
-        title={s.variables}
-        variables={program.variables}
-        sections={kind === "program" ? s.sectionsProgram : s.sections}
-        problems={problems}
-        problemKey="var"
-        onChange={(variables, merge) => onChange({ ...program, variables }, merge)}
-        actions={
-          missing > 0 && (
-            <button className="small primary" onClick={onDeclare}>
-              {s.declareMissing(missing)}
-            </button>
-          )
-        }
-      />
     </section>
   );
 }

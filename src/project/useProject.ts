@@ -1,5 +1,4 @@
-// State of the open project. Ladder and FBD blocks each have their own undo
-// history; ST blocks use the editor's.
+// State of the open project. Every block has its own undo history.
 
 import { useCallback, useRef, useState } from "react";
 import type { FbdProgram } from "../fbd/model";
@@ -25,7 +24,6 @@ export interface ProjectState {
   update(change: (project: Project) => Project): void;
   /** Changes a graphical block, as one undo step (or merged with the last one). */
   setProgram(id: string, program: Program, merge?: string): void;
-  setSource(id: string, source: string): void;
   undo(id: string): void;
   redo(id: string): void;
   canUndo(id: string): boolean;
@@ -37,11 +35,7 @@ function replaceBlock(project: Project, id: string, change: (b: ProjectBlock) =>
 }
 
 const withProgram = (b: ProjectBlock, program: Program): ProjectBlock =>
-  b.language === "ladder"
-    ? { ...b, program: program as LadderProgram }
-    : b.language === "fbd"
-      ? { ...b, program: program as FbdProgram }
-      : b;
+  b.language === "ladder" ? { ...b, program: program as LadderProgram } : { ...b, program: program as FbdProgram };
 
 export function useProject(initial: () => Project): ProjectState {
   const [project, setProject] = useState(initial);
@@ -66,7 +60,7 @@ export function useProject(initial: () => Project): ProjectState {
 
   const setProgram = useCallback((id: string, program: Program, merge?: string) => {
     const block = current.current.blocks.find((b) => b.id === id);
-    if (!block || block.language === "st") return;
+    if (!block) return;
     const now = Date.now();
     const key = merge === undefined ? undefined : `${id}:${merge}`;
     const merging = key !== undefined && last.current.key === key && now - last.current.time < MERGE_MS;
@@ -77,14 +71,10 @@ export function useProject(initial: () => Project): ProjectState {
     setProject((p) => replaceBlock(p, id, (b) => withProgram(b, program)));
   }, []);
 
-  const setSource = useCallback((id: string, source: string) => {
-    setProject((p) => replaceBlock(p, id, (b) => (b.language === "st" ? { ...b, source } : b)));
-  }, []);
-
   const step = useCallback((id: string, back: boolean) => {
     const block = current.current.blocks.find((b) => b.id === id);
     const s = stacks.current.get(id);
-    if (!block || block.language === "st" || !s) return;
+    if (!block || !s) return;
     last.current = { time: 0 };
     const from = back ? s.past : s.future;
     const to = back ? s.future : s.past;
@@ -103,7 +93,6 @@ export function useProject(initial: () => Project): ProjectState {
     reset,
     update,
     setProgram,
-    setSource,
     undo,
     redo,
     canUndo: (id) => (stacks.current.get(id)?.past.length ?? 0) > 0,

@@ -1,6 +1,6 @@
 # Ladder diagram (LAD)
 
-PLCloud's ladder editor follows IEC 61131-3. A program has a variable table and a list of networks (rungs). Each network runs from the power rail on the left to the right; power flows through the elements from left to right.
+PLCloud's ladder editor works like the S7-200 one. A program block (MAIN or a subroutine) is a list of networks (rungs). Each network runs from the power rail on the left to the right; power flows through the elements from left to right.
 
 ## Elements
 
@@ -20,15 +20,15 @@ Boxes get the power flow on their first input and pass it on from their first ou
 
 | Box | Power in → out | Other inputs | Outputs |
 |---|---|---|---|
-| `TON`, `TOF`, `TP` | IN → Q | PT | ET |
-| `CTU` | CU → Q | R, PV | CV |
-| `CTD` | CD → Q | LD, PV | CV |
-| `SR` / `RS` | S1 / S → Q1 | R / R1 | |
-| `MOVE` | EN → ENO | IN | OUT |
-| `ADD`, `SUB`, `MUL`, `DIV` | EN → ENO | IN1, IN2 | OUT |
-| `==`, `<>`, `>`, `>=`, `<`, `<=` | in AND (IN1 op IN2) | IN1, IN2 | |
+| `TON`, `TOF`, `TONR` (T0 – T255) | IN → timer bit | PT (in ticks of the timer's resolution) | |
+| `CTU` (C0 – C255) | CU → counter bit | R, PV | |
+| `CTD` | CD → counter bit | LD, PV | |
+| `CTUD` | CU → counter bit | CD, R, PV | |
+| `MOV_W` | EN → ENO | IN | OUT |
+| `ADD_I`, `SUB_I`, `MUL_I`, `DIV_I` | EN → ENO | IN1, IN2 | OUT |
+| `==I`, `<>I`, `>I`, `>=I`, `<I`, `<=I` | in AND (IN1 op IN2) | IN1, IN2 | |
 
-Function block boxes (timers, counters, flip-flops) need an instance name. An instance that is not in the variable table is declared automatically. Operands are ST expressions: a variable (`Start`, `Motor.Speed`, `T1.Q`), a literal (`T#5s`, `100`, `20.0`) or a short expression. **Declare missing** adds variables that are used but not declared, with a guessed type.
+Timer and counter boxes need a number: `T37`, `C0`. A new timer or counter gets the next free one. The timer number sets its resolution: TON/TOF T32/T96 1 ms, T33 – T36 and T97 – T100 10 ms, the others 100 ms; TONR T0/T64 1 ms, T1 – T4 and T65 – T68 10 ms, T5 – T31 and T69 – T95 100 ms. Operands are addresses (`I0.0`, `Q0.0`, `M1.2`, `VW10`, `AIW0`, `SM0.5`, `T37`, `C0`), symbols from the symbol table (`Start`) or constants (`50`). `T37`/`C0` in a contact is the timer/counter bit; in a word operand it is the current value (`T37.ET`, `C0.CV` also work). A reset coil on `T37` or `C0` resets it.
 
 ## Monitoring
 
@@ -36,7 +36,7 @@ When a program is downloaded and the PLC runs, the editor shows the power flow f
 
 ## How it runs
 
-PLCloud translates the ladder program to Structured Text (*Show ST*) and loads that into PLCloudSim. Each network becomes a few statements:
+PLCloud translates the ladder program to Structured Text and loads that into PLCloudSim. Each network becomes a few statements:
 
 ```iecst
     (* Network 1: Self-holding circuit *)

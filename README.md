@@ -41,13 +41,14 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 - [x] 🧪 Software PLC simulator, in the browser or as a native app
 - [x] 📊 Watch table: live values, modify and force variables, live values on hover
 - [x] 🗂️ Projects: program, function blocks and functions in ST, LAD or FBD, with PLC tags
-- [x] 🏭 S7-style engineering: OB/FB/FC/DB with numbers, %I/%Q/%M tags, instance DBs, SCL
-- [x] 🔧 Device configuration: S7-1200 CPU and a PLCSIM-like I/O panel (switch inputs, see outputs)
+- [x] 🏭 S7-200 style programming: CPU 221 – 226, MAIN and subroutines, I/Q/M/V/SM addresses, T and C timers/counters
+- [x] 🗒️ Symbol table, status chart, data block and system block
+- [x] 🔧 Simulator panel: the CPU with RUN/STOP, input switches, output LEDs and analog sliders
 - [ ] 📈 Saved watch/force tables, trend
 - [x] 🖥️ Desktop app (Tauri)
 - [x] 🪜 Ladder (LAD) editor with live power flow
 - [x] 🧩 Function Block Diagram (FBD) editor
-- [x] 🪟 Engineering workspace: menu bar, editor tabs, instructions card, start screen
+- [x] 🪟 Simple workspace: menu bar, toolbar, project/instruction tree, editor tabs
 - [ ] 🔌 Gateway agent for real hardware
 - [ ] 👥 Multi-user collaboration
 
@@ -61,18 +62,17 @@ No real PLC is needed: PLCloud is for writing programs and testing them in the s
 
 ### 🪟 The workspace
 
-PLCloud opens with a **start screen**: continue the last project, create a new one (name and language of the main program), open a file or pick an example. *View → Portal view* brings it back; untick *Show at startup* to skip it.
+PLCloud works like the classic S7-200 programming software. **File → New** asks for a project name, the **CPU type** (221, 222, 224, 224XP, 226) and the language (LAD or FBD).
 
 | Area | What it does |
 |---|---|
-| **Menu bar** | Project (new, open, save, add block, export block), Edit (undo, redo, convert to ST), View (panels, language), Online (simulation, go online, download to device, start/stop CPU), Help |
-| **Project tree** (left) | PLC_1 with *Device configuration*, *Program blocks* (OB, FB, FC, DB; *Add new block*) and *PLC tags*; click to open in a tab |
-| **Editor tabs** (middle) | Several blocks open at once; × or middle-click closes a tab |
-| **Task card** (right) | *Instructions*: searchable, by category, click to insert or drag onto a wire/input; your own blocks are listed too. *Watch table*: live values, modify, force. *CPU*: the simulated CPU with its inputs and outputs |
-| **Problems / Output** (bottom) | Click a problem to go to it |
-| **Status bar** | Project, unsaved changes, simulator, PLC state, scans |
+| **Menu bar** | File (new, open, save, examples), Edit, View, PLC (download, RUN, STOP, CPU type, communication), Debug (program status, simulator), Help |
+| **Toolbar** | New, open, save, undo/redo, **⬇ Download**, **▶ RUN**, **■ STOP**, **👁 Program status**, **🖥 Simulator** |
+| **Tree** (left) | The project with *Program block* (MAIN, subroutines SBR_0 …), *Symbol table*, *Status chart*, *Data block*, *System block* (CPU); below it the *Instructions* (bit logic, compare, counters, math, move, timers, call subroutine): click to insert or drag onto a wire |
+| **Editor** (middle) | Program blocks and tables open in tabs |
+| **Simulator** (right) | The CPU with its SF/RUN/STOP LEDs and RUN/STOP switch, a switch for every input, a LED for every output and sliders for the analog channels |
 
-Drag the borders between the panels to resize them; the layout is remembered.
+Drag the border of the tree to resize it; the layout is remembered.
 
 ### 🚀 Getting Started
 
@@ -91,13 +91,15 @@ npm run sim
 npm run dev
 ```
 
-Everything you write is one **project**: the tree on the left lists its blocks, one program (PRG) plus any number of function blocks (FB) and functions (FC), each in ST, LAD or FBD, and the global **PLC tags**. *Examples → Conveyor line* shows a function block in ladder and a function in ST, both used by a program in FBD. Write your program, press **⬇ Download**, then **▶ Start**. Click a BOOL value in the watch table to toggle it, or type a value and press Enter. **F** forces a value.
+Everything you write is one **project** for one S7-200 CPU: the main program **MAIN**, any number of subroutines (**SBR_0**, **SBR_1** …), each in LAD or FBD, and the **symbol table**. Use addresses directly (`I0.0`, `Q0.1`, `M0.0`, `VW10`, `AIW0`, `T37`, `C0`, `SM0.5`) or give them names in the symbol table (`Start = I0.0`). *File → Examples* has a motor control, a traffic light and the motor control in FBD.
 
-For a ladder diagram, add a block in LAD (**+ Block**) or pick *Examples → Ladder*. Click a wire, then pick a contact, coil or box from the toolbar, or drag it onto a wire. **⑂ Branch** puts a parallel branch around the selected elements (Shift+click selects several). While the PLC runs, the rungs show the power flow: green where there is power, blue dashed where there is none. Ladder programs are saved as readable `.lad.json` files; see [docs/ladder.md](docs/ladder.md).
+Press **⬇ Download**: the program is checked, loaded into the simulator and you are asked whether to switch to **RUN**. Then flip the input switches in the simulator on the right and watch the output LEDs. **👁 Program status** shows the power flow in the editor. In the **status chart** you see addresses live, write new values or force them (**F**).
 
-**FBD** works the same way with blocks: click an input, then `&`, `≥1`, `=`, a timer or any other block, and it is put on that input. The editor lays the blocks out by itself. **○ Negate** negates an input, **+ Input** adds one to AND/OR/XOR. FBD programs are saved as `.fbd.json`; see [docs/fbd.md](docs/fbd.md).
+Timers work as on the S7-200: `TON`/`TOF` T37 – T63 count in 100 ms (`PT = 50` is 5 s), T33 – T36 in 10 ms, T32 in 1 ms; retentive `TONR` T5 – T31 in 100 ms. `T37` in a contact is the timer bit, in a word operand its current value. Counters are `C0` – `C255` (`CTU`, `CTD`, `CTUD`). A reset coil `─(R)─` on `T37` or `C0` resets it.
 
-Your own function blocks and functions appear in the **Box** menu of LAD and FBD under *Project blocks*, with their inputs and outputs. To monitor a function block, open it and pick the instance (e.g. `M1`) at the top right. Projects are saved as one `.plcproj.json` file; a single `.st`, `.lad.json` or `.fbd.json` file opened with **Open** is added to the project. See [docs/projects.md](docs/projects.md).
+Ladder: click a wire, then pick a contact, coil or box, or drag it from the instruction tree onto a wire. **⑂ Branch** puts a parallel branch around the selected elements (Shift+click selects several). See [docs/ladder.md](docs/ladder.md). FBD works the same way with blocks: click an input, then `&`, `≥1`, `=`, a timer or any other block. See [docs/fbd.md](docs/fbd.md).
+
+Projects are saved as one `.plc200.json` file. See [docs/projects.md](docs/projects.md).
 
 To use the native simulator instead of the one in the browser, start it and choose *PLCloudSim on this computer*:
 
@@ -132,7 +134,7 @@ Pushing to the `release` branch builds installers for Windows, macOS and Linux o
              └────── PLCloudSim (Rust): compiler + virtual PLC ───────┘
 ```
 
-The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. Ladder and FBD blocks are translated to Structured Text in PLCloud (*Show ST* shows the result), and the whole project is compiled as one source, so every language runs on the same compiler and simulator.
+The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. Ladder and FBD blocks are translated to Structured Text in PLCloud, and the whole project is compiled as one source, so every language runs on the same compiler and simulator.
 
 ### 🤝 Contributing
 
@@ -171,13 +173,14 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 - [x] 🧪 Tarayıcıda veya yerel uygulama olarak çalışan yazılımsal PLC simülatörü
 - [x] 📊 İzleme tablosu: canlı değerler, değişken değiştirme ve zorlama (force), üzerine gelince canlı değer
 - [x] 🗂️ Projeler: ST, LAD veya FBD ile program, fonksiyon blokları ve fonksiyonlar, PLC tag'leri
-- [x] 🏭 S7 tarzı mühendislik: numaralı OB/FB/FC/DB, %I/%Q/%M tag'leri, instance DB'ler, SCL
-- [x] 🔧 Cihaz konfigürasyonu: S7-1200 CPU ve PLCSIM benzeri G/Ç paneli (girişleri değiştir, çıkışları gör)
+- [x] 🏭 S7-200 tarzı programlama: CPU 221 – 226, MAIN ve alt programlar, I/Q/M/V/SM adresleri, T ve C zamanlayıcı/sayıcılar
+- [x] 🗒️ Sembol tablosu, durum tablosu, veri bloğu ve sistem bloğu
+- [x] 🔧 Simülatör paneli: RUN/STOP, giriş anahtarları, çıkış LED'leri ve analog sürgülerle CPU
 - [ ] 📈 Kayıtlı izleme/zorlama tabloları, trend
 - [x] 🖥️ Masaüstü uygulaması (Tauri)
 - [x] 🪜 Canlı enerji akışı gösteren Ladder (LAD) editörü
 - [x] 🧩 Function Block Diagram (FBD) editörü
-- [x] 🪟 Mühendislik çalışma alanı: menü çubuğu, editör sekmeleri, komutlar kartı, başlangıç ekranı
+- [x] 🪟 Sade çalışma alanı: menü çubuğu, araç çubuğu, proje/komut ağacı, editör sekmeleri
 - [ ] 🔌 Gerçek donanım için gateway ajanı
 - [ ] 👥 Çok kullanıcılı ortak çalışma
 
@@ -191,18 +194,17 @@ Gerçek bir PLC gerekmez: PLCloud program yazmak ve simülatörde test etmek iç
 
 ### 🪟 Çalışma alanı
 
-PLCloud bir **başlangıç ekranıyla** açılır: son projeye devam edin, yeni bir proje oluşturun (ad ve ana programın dili), bir dosya açın ya da bir örnek seçin. *Görünüm → Portal görünümü* ekranı geri getirir; *Açılışta göster* işaretini kaldırırsanız atlanır.
+PLCloud, klasik S7-200 programlama yazılımı gibi çalışır. **Dosya → Yeni** proje adını, **CPU tipini** (221, 222, 224, 224XP, 226) ve dili (LAD veya FBD) sorar.
 
 | Alan | Ne işe yarar |
 |---|---|
-| **Menü çubuğu** | Proje (yeni, aç, kaydet, blok ekle, bloğu dışa aktar), Düzenle (geri al, yinele, ST'ye dönüştür), Görünüm (paneller, dil), Online (simülasyon, online ol, cihaza yükle, CPU'yu başlat/durdur), Yardım |
-| **Proje ağacı** (sol) | *Cihaz konfigürasyonu*, *Program blokları* (OB, FB, FC, DB; *Yeni blok ekle*) ve *PLC tag'leri* ile PLC_1; tıklanan öğe bir sekmede açılır |
-| **Editör sekmeleri** (orta) | Aynı anda birden çok blok açık; × veya orta tık sekmeyi kapatır |
-| **Görev kartı** (sağ) | *Komutlar*: aranabilir, kategorili; tıklayınca eklenir ya da bir tele/girişe sürüklenir; kendi bloklarınız da listelenir. *İzleme tablosu*: canlı değerler, değiştirme, zorlama. *CPU*: girişleri ve çıkışlarıyla simüle CPU |
-| **Sorunlar / Çıktı** (alt) | Bir soruna tıklayınca yerine gidilir |
-| **Durum çubuğu** | Proje, kaydedilmemiş değişiklikler, simülatör, PLC durumu, tarama sayısı |
+| **Menü çubuğu** | Dosya (yeni, aç, kaydet, örnekler), Düzenle, Görünüm, PLC (yükle, RUN, STOP, CPU tipi, iletişim), Hata ayıklama (program durumu, simülatör), Yardım |
+| **Araç çubuğu** | Yeni, aç, kaydet, geri al/yinele, **⬇ Yükle**, **▶ RUN**, **■ STOP**, **👁 Program durumu**, **🖥 Simülatör** |
+| **Ağaç** (sol) | *Program bloğu* (MAIN, alt programlar SBR_0 …), *Sembol tablosu*, *Durum tablosu*, *Veri bloğu*, *Sistem bloğu* (CPU) ile proje; altında *Komutlar* (bit mantığı, karşılaştırma, sayıcılar, matematik, taşıma, zamanlayıcılar, alt program çağırma): tıklayınca eklenir ya da bir tele sürüklenir |
+| **Editör** (orta) | Program blokları ve tablolar sekmelerde açılır |
+| **Simülatör** (sağ) | SF/RUN/STOP LED'leri ve RUN/STOP anahtarıyla CPU, her giriş için bir anahtar, her çıkış için bir LED, analog kanallar için sürgüler |
 
-Panellerin arasındaki kenarları sürükleyerek boyutlandırın; yerleşim hatırlanır.
+Ağacın kenarını sürükleyerek boyutlandırın; yerleşim hatırlanır.
 
 ### 🚀 Başlarken
 
@@ -221,13 +223,15 @@ npm run sim
 npm run dev
 ```
 
-Yazdığınız her şey bir **proje**dir: soldaki ağaç blokları listeler; bir program (PRG), istediğiniz kadar fonksiyon bloğu (FB) ve fonksiyon (FC), her biri ST, LAD veya FBD ile, bir de global **PLC tag'leri**. *Örnekler → Conveyor line* ladder ile yazılmış bir fonksiyon bloğunu ve ST ile yazılmış bir fonksiyonu, FBD ile yazılmış bir programda kullanır. Programınızı yazın, **⬇ Yükle**'ye ve ardından **▶ Başlat**'a basın. İzleme tablosunda bir BOOL değere tıklayarak değiştirebilir veya bir değer yazıp Enter'a basabilirsiniz. **F** değeri zorlar (force).
+Yazdığınız her şey tek bir S7-200 CPU için bir **proje**dir: ana program **MAIN**, istediğiniz kadar alt program (**SBR_0**, **SBR_1** …), her biri LAD veya FBD ile, bir de **sembol tablosu**. Adresleri doğrudan kullanın (`I0.0`, `Q0.1`, `M0.0`, `VW10`, `AIW0`, `T37`, `C0`, `SM0.5`) ya da sembol tablosunda onlara ad verin (`Start = I0.0`). *Dosya → Örnekler* altında motor kontrolü, trafik lambası ve FBD ile motor kontrolü vardır.
 
-Ladder diyagramı için LAD dilinde bir blok ekleyin (**+ Blok**) ya da *Örnekler → Ladder*'ı seçin. Bir tele tıklayın, ardından araç çubuğundan bir kontak, bobin veya kutu seçin ya da onu bir telin üzerine sürükleyin. **⑂ Dal** seçili elemanların etrafına paralel bir dal ekler (Shift+tık ile birden fazla eleman seçilir). PLC çalışırken network'ler enerji akışını gösterir: enerji olan yerler yeşil, olmayan yerler mavi kesikli çizgidir. Ladder programları okunabilir `.lad.json` dosyaları olarak kaydedilir; ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında.
+**⬇ Yükle**'ye basın: program denetlenir, simülatöre yüklenir ve **RUN**'a geçilsin mi diye sorulur. Ardından sağdaki simülatörde giriş anahtarlarını açıp kapatın ve çıkış LED'lerini izleyin. **👁 Program durumu** editörde enerji akışını gösterir. **Durum tablosunda** adresleri canlı görür, yeni değer yazar veya zorlarsınız (**F**).
 
-**FBD** bloklarla aynı şekilde çalışır: bir girişe tıklayın, ardından `&`, `≥1`, `=`, bir zamanlayıcı ya da başka bir blok seçin; blok o girişe yerleşir. Blokları editör kendisi yerleştirir. **○ Tersle** bir girişi tersler, **+ Giriş** AND/OR/XOR'a giriş ekler. FBD programları `.fbd.json` olarak kaydedilir; ayrıntılar [docs/fbd.md](docs/fbd.md) dosyasında.
+Zamanlayıcılar S7-200'deki gibidir: `TON`/`TOF` T37 – T63 100 ms ile sayar (`PT = 50` 5 s'dir), T33 – T36 10 ms, T32 1 ms; kalıcı `TONR` T5 – T31 100 ms. Bir kontakta `T37` zamanlayıcı bitidir, word operandında güncel değeridir. Sayıcılar `C0` – `C255`'tir (`CTU`, `CTD`, `CTUD`). `T37` veya `C0` üzerindeki reset bobini `─(R)─` onu sıfırlar.
 
-Kendi fonksiyon bloklarınız ve fonksiyonlarınız, LAD ve FBD'nin **Kutu** menüsünde *Proje blokları* altında girişleri ve çıkışlarıyla görünür. Bir fonksiyon bloğunu izlemek için onu açın ve sağ üstten instance'ı (ör. `M1`) seçin. Projeler tek bir `.plcproj.json` dosyası olarak kaydedilir; **Aç** ile açılan tek bir `.st`, `.lad.json` veya `.fbd.json` dosyası projeye eklenir. Ayrıntılar [docs/projects.md](docs/projects.md) dosyasında.
+Ladder: bir tele tıklayın, ardından bir kontak, bobin veya kutu seçin ya da onu komut ağacından bir tele sürükleyin. **⑂ Dal** seçili elemanların etrafına paralel bir dal ekler (Shift+tık ile birden fazla eleman seçilir). Ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında. FBD bloklarla aynı şekilde çalışır: bir girişe tıklayın, ardından `&`, `≥1`, `=`, bir zamanlayıcı ya da başka bir blok seçin. Ayrıntılar [docs/fbd.md](docs/fbd.md) dosyasında.
+
+Projeler tek bir `.plc200.json` dosyası olarak kaydedilir. Ayrıntılar [docs/projects.md](docs/projects.md) dosyasında.
 
 Tarayıcıdaki yerine yerel simülatörü kullanmak için onu başlatın ve *Bu bilgisayardaki PLCloudSim* seçeneğini seçin:
 
@@ -249,7 +253,7 @@ npm run tauri build    # kurulum dosyaları src-tauri/target/release/bundle/ iç
 
 `release` dalına gönderim yapıldığında GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derler ve `src-tauri/tauri.conf.json` içindeki sürüm adıyla yayımlar (bir `v*` etiketi aynısını taslak sürüm olarak yapar). Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
 
-Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder ve FBD blokları PLCloud içinde Structured Text'e çevrilir (*ST'yi göster* ile sonucu görebilirsiniz) ve projenin tamamı tek bir kaynak olarak derlenir; böylece her dil aynı derleyici ve simülatörde çalışır.
+Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder ve FBD blokları PLCloud içinde Structured Text'e çevrilir ve projenin tamamı tek bir kaynak olarak derlenir; böylece her dil aynı derleyici ve simülatörde çalışır.
 
 ### 🤝 Katkıda Bulunma
 
@@ -266,9 +270,9 @@ PLCloud'u değiştirip ağ üzerinden kullanıcılara sunarsanız, değiştirdi�
 
 ### ™️ Trademark Notice / Marka Bildirimi
 
-<sub>SIMATIC and TIA Portal are registered trademarks of Siemens AG. PLCloud is an independent project and is not affiliated with, endorsed by, or sponsored by Siemens AG. All other trademarks are the property of their respective owners.</sub>
+<sub>SIMATIC, STEP 7-Micro/WIN and S7-200 are registered trademarks of Siemens AG. PLCloud is an independent project and is not affiliated with, endorsed by, or sponsored by Siemens AG. All other trademarks are the property of their respective owners.</sub>
 
-<sub>SIMATIC ve TIA Portal, Siemens AG'nin tescilli markalarıdır. PLCloud bağımsız bir projedir; Siemens AG ile bağlantılı değildir, Siemens AG tarafından onaylanmamış veya desteklenmemektedir. Diğer tüm markalar ilgili sahiplerine aittir.</sub>
+<sub>SIMATIC, STEP 7-Micro/WIN ve S7-200, Siemens AG'nin tescilli markalarıdır. PLCloud bağımsız bir projedir; Siemens AG ile bağlantılı değildir, Siemens AG tarafından onaylanmamış veya desteklenmemektedir. Diğer tüm markalar ilgili sahiplerine aittir.</sub>
 
 <br>
 

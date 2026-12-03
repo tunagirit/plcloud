@@ -1,200 +1,221 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as pkg from "../sim/pkg/plcloudsim_wasm.js";
-import type { Outline } from "../sim/types";
-import { compileProject, instancePaths, mapProjectDiagnostics, scopeValues } from "./compile";
+import { compileProject, displayValues, readable, readableName } from "./compile";
 import { PROJECT_EXAMPLES } from "./examples";
-import { createProjectBlock, newDataBlock, newProject, parseFile, parseProject, serializeProject, stBlock } from "./model";
+import { type Project, createBlock, newProject, parseProject, serializeProject } from "./model";
+import { newId } from "../ladder/model";
+import { parseAddress, timerResolution } from "./s7200";
 
 beforeAll(async () => {
   const bytes = await readFile(new URL("../sim/pkg/plcloudsim_wasm_bg.wasm", import.meta.url));
   await pkg.default({ module_or_path: bytes });
 });
 
-const outline = (source: string) => JSON.parse(pkg.outline(source)) as Outline;
-const check = (source: string) => JSON.parse(pkg.check(source)) as { from: number; to: number; message: string; line: number; column: number }[];
-const conveyor = () => PROJECT_EXAMPLES.find((x) => x.name === "Conveyor line")!.create();
+function run(project: Project) {
+  const compiled = compileProject(project);
+  expect(compiled.problems).toEqual([]);
+  expect(JSON.parse(pkg.check(compiled.source))).toEqual([]);
+  const sim = new pkg.Simulator();
+  sim.loadSt(compiled.source);
+  sim.start();
+  const name = (operand: string) => readableName(compiled, operand)!;
+  return {
+    compiled,
+    set: (operand: string, v: boolean) => sim.setBool(name(operand), v),
+    bool: (operand: string) => sim.getBool(name(operand)),
+    num: (operand: string) => sim.getNumber(name(operand)),
+    scan: (ms = 10) => sim.scan(ms),
+  };
+}
 
-describe("projects", () => {
-  for (const example of PROJECT_EXAMPLES) {
-    it(`compiles the example '${example.name}'`, () => {
-      const compiled = compileProject(example.create(), outline);
-      expect(compiled.problems).toEqual([]);
-      expect(check(compiled.source)).toEqual([]);
-      expect(compiled.main).not.toBeNull();
-    });
-  }
-
-  it("runs blocks written in different languages together", () => {
-    const compiled = compileProject(conveyor(), outline);
-    const sim = new pkg.Simulator();
-    sim.loadSt(compiled.source);
-    sim.start();
-    sim.setNumber("SpeedRaw", 13824);
-    sim.setBool("Start1", true);
-    sim.scan(10);
-    sim.setBool("Start1", false);
-    sim.scan(10);
-    expect(sim.getBool("Conveyor1")).toBe(true);
-    expect(sim.getBool("Conveyor2")).toBe(false);
-    expect(sim.getNumber("Speed")).toBe(750);
-    for (let i = 0; i < 205; i++) sim.scan(10);
-    expect(sim.getBool("Motor1_DB.AtSpeed")).toBe(true);
-    sim.scan(10);
-    expect(sim.getBool("Conveyor2")).toBe(true);
-    // The global emergency stop stops both.
-    sim.setBool("EmergencyStop", true);
-    sim.scan(10);
-    sim.scan(10);
-    expect(sim.getBool("Conveyor1")).toBe(false);
-    expect(sim.getBool("Conveyor2")).toBe(false);
-    expect(sim.getBool("Alarm")).toBe(true);
+describe("S7-200 addresses", () => {
+  it("parses addresses", () => {
+    expect(parseAddress("I0.0")).toEqual({ area: "I", size: "X", byte: 0, bit: 0 });
+    expect(parseAddress("vw100")).toEqual({ area: "V", size: "W", byte: 100, bit: 0 });
+    expect(parseAddress("SM0.5")).toEqual({ area: "SM", size: "X", byte: 0, bit: 5 });
+    expect(parseAddress("AIW2")).toEqual({ area: "AI", size: "W", byte: 2, bit: 0 });
+    expect(parseAddress("T37")).toEqual({ area: "T", size: "X", byte: 37, bit: 0 });
+    expect(parseAddress("I0.8")).toBeNull();
+    expect(parseAddress("Start")).toBeNull();
   });
 
-  it("calls the user's blocks from ladder while EN is TRUE", () => {
-    const project = conveyor();
-    const main = createProjectBlock("ladder", "program", "Main");
-    if (main.language !== "ladder") throw new Error("expected ladder");
-    main.program.networks[0].elements = [
-      { kind: "contact", id: "c1", type: "no", operand: "Enable" },
-      { kind: "box", id: "b1", type: "Motor", instance: "M1", pins: { Start: "Go", Stop: "TRUE", Running: "Out" } },
-      { kind: "box", id: "b2", type: "scale", instance: "", pins: { Raw: "100", Max: "27648.0", RET_VAL: "Value" } },
-    ];
-    main.program.variables = ["Enable", "Go", "Out"].map((name) => ({ name, type: "BOOL", initial: "", comment: "" }));
-    main.program.variables.push({ name: "Value", type: "REAL", initial: "", comment: "" });
-    project.blocks[0] = main;
-    const compiled = compileProject(project, outline);
-    expect(compiled.problems).toEqual([]);
-    const code = compiled.blocks[0].compiled!.source;
-    expect(code).toContain("IF _ldT1 THEN M1(Start := Go, Stop := TRUE, Running => Out); END_IF;");
-    expect(code).toContain("IF _ldT1 THEN Value := Scale(Raw := 100, Max := 27648.0); END_IF;");
-    expect(code).toContain("M1 : Motor;");
-    const sim = new pkg.Simulator();
-    sim.loadSt(compiled.source);
-    sim.start();
-    sim.setBool("Go", true);
-    sim.scan(10);
-    expect(sim.getBool("Out")).toBe(false);
-    sim.setBool("Enable", true);
-    sim.scan(10);
-    expect(sim.getBool("Out")).toBe(true);
-    expect(sim.getNumber("Value")).toBe(100);
+  it("knows timer resolutions", () => {
+    expect(timerResolution(37, "TON")).toBe(100);
+    expect(timerResolution(32, "TOF")).toBe(1);
+    expect(timerResolution(37, "TONR")).toBeNull();
+    expect(timerResolution(5, "TONR")).toBe(100);
   });
+});
 
-  it("maps compiler errors to the block they are in", () => {
-    const project = conveyor();
-    const st = project.blocks[2];
-    if (st.language !== "st") throw new Error("expected ST");
-    st.source = st.source.replace("INT_TO_REAL(Raw)", "INT_TO_REAL(Rw)");
-    const compiled = compileProject(project, outline);
-    const problems = mapProjectDiagnostics(compiled, check(compiled.source));
-    expect(problems).toHaveLength(1);
-    const at = problems[0].at;
-    expect(at.kind === "block" && at.block).toBe(st.id);
-    expect(at.kind === "block" && st.source.slice(at.from, at.to)).toBe("Rw");
-  });
-
-  it("reports a missing or second program", () => {
-    const none = newProject("P", createProjectBlock("ladder", "function_block", "A"));
-    expect(compileProject(none, outline).problems.map((p) => p.message)).toEqual(["the project has no program (PROGRAM): add one"]);
-    const two = newProject();
-    two.blocks.push(createProjectBlock("fbd", "program", "Other"));
-    const problems = compileProject(two, outline).problems;
-    expect(problems).toHaveLength(1);
-    expect(problems[0].message).toMatch(/only one program/);
-  });
-
-  it("finds the instances of function blocks for monitoring", () => {
-    const project = conveyor();
-    const compiled = compileProject(project, outline);
-    expect(instancePaths(compiled, project).get("motor")).toEqual(["Motor1_DB", "Motor2_DB"]);
-    const values = { "Motor1_DB.Running": 1, "Motor2_DB.Running": 2, EmergencyStop: 3, Start1: 4 };
-    expect(scopeValues(values, "Motor2_DB", compiled.context.globals)).toMatchObject({ Running: 2, EmergencyStop: 3, Start1: 4 });
-  });
-
-  it("checks new blocks of every kind and language", () => {
-    for (const language of ["st", "ladder", "fbd"] as const) {
-      for (const kind of ["function_block", "function"] as const) {
-        const project = newProject();
-        project.blocks.push(createProjectBlock(language, kind, "Helper"));
-        const compiled = compileProject(project, outline);
-        // An empty graphical function has no result yet; nothing else is wrong.
-        expect(check(compiled.source).map((d) => d.message)).toEqual([]);
-      }
+describe("compiling S7-200 projects", () => {
+  it("every example compiles", () => {
+    for (const x of PROJECT_EXAMPLES) {
+      const c = compileProject(x.create());
+      expect(c.problems, x.name).toEqual([]);
+      expect(JSON.parse(pkg.check(c.source)), x.name).toEqual([]);
     }
   });
 
-  it("saves and loads projects and single blocks", () => {
-    const project = conveyor();
-    const text = serializeProject(project);
-    const loaded = parseProject(text);
-    expect(serializeProject(loaded)).toBe(text);
-    expect(compileProject(loaded, outline).source).toBe(compileProject(project, outline).source);
-    expect("project" in parseFile("x.plcproj.json", text)).toBe(true);
-    const block = parseFile("main.st", "PROGRAM Main END_PROGRAM");
-    expect("block" in block && block.block.language).toBe("st");
-    expect(() => parseProject("{}")).toThrow(/not a PLCloud project/);
-    expect(stBlock("x").language).toBe("st");
+  it("runs the motor example: self-holding, T37, C0, SM bits", () => {
+    const p = run(PROJECT_EXAMPLES[0].create());
+    p.set("Stop", true);
+    p.scan();
+    expect(p.bool("Motor")).toBe(false);
+    p.set("Start", true);
+    p.scan();
+    p.set("Start", false);
+    p.scan();
+    expect(p.bool("Q0.0")).toBe(true);
+    for (let i = 0; i < 49; i++) p.scan(100);
+    expect(p.num("T37.ET")).toBeGreaterThanOrEqual(48);
+    expect(p.bool("Ready")).toBe(false);
+    p.scan(200);
+    expect(p.bool("Ready")).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      p.set("Sensor", true);
+      p.scan();
+      p.set("Sensor", false);
+      p.scan();
+    }
+    expect(p.num("C0.CV")).toBe(5);
+    expect(p.bool("C0")).toBe(true);
+    expect(p.num("Count")).toBe(5);
+    p.scan();
+    expect(p.bool("BatchDone")).toBe(true);
+    p.set("Stop", false);
+    p.scan();
+    expect(p.bool("Motor")).toBe(false);
+    p.set("ResetCount", true);
+    p.scan();
+    expect(p.num("C0.CV")).toBe(0);
   });
 
-  it("resolves S7 addresses, data blocks and instance DBs", () => {
-    const project = newProject("S7", stBlock(`PROGRAM Main
-"Motor_DB"(Go := %I0.1);
-%Q0.0 := "Start" AND NOT %I0.1;
-"Data".Count := "Data".Count + 1;
-%MW10 := "Data".Count;
-%Q0.1 := "Motor_DB".Q;
-END_PROGRAM
-`));
-    project.blocks.push(stBlock(`FUNCTION_BLOCK Motor
-VAR_INPUT Go : BOOL; END_VAR
-VAR_OUTPUT Q : BOOL; END_VAR
-Q := Go;
-END_FUNCTION_BLOCK
-`));
-    project.tags.push({ name: "Start", type: "BOOL", initial: "", comment: "", address: "%I0.0" });
-    const data = newDataBlock(project, "Data");
-    data.variables.push({ name: "Count", type: "INT", initial: "5", comment: "" });
-    project.dbs.push(data);
-    project.dbs.push(newDataBlock(project, "Motor_DB", "Motor"));
-    const compiled = compileProject(project, outline);
-    expect(compiled.problems).toEqual([]);
-    expect(check(compiled.source)).toEqual([]);
-    expect(project.dbs.map((d) => d.number)).toEqual([1, 2]);
-    expect(project.blocks.map((b) => b.number)).toEqual([1, undefined]);
-    const sim = new pkg.Simulator();
-    sim.loadSt(compiled.source);
-    sim.start();
-    sim.setBool("Start", true);
-    sim.scan(10);
-    expect(sim.getBool("_ldQ0_0")).toBe(true);
-    sim.setBool("_ldI0_1", true);
-    sim.scan(10);
-    expect(sim.getBool("_ldQ0_0")).toBe(false);
-    expect(sim.getBool("_ldQ0_1")).toBe(true);
-    expect(sim.getNumber("_ldMW10")).toBe(7);
-    // The CPU's inputs exist even when nothing uses them.
-    expect(compiled.source).toContain("_ldI1_5 : BOOL;");
-    // Errors in SCL are shown at the right place despite the replaced addresses.
-    const st = project.blocks[0];
-    if (st.language !== "st") throw new Error("expected ST");
-    st.source = st.source.replace("%MW10 := ", "%MW10 := Nope + ");
-    const again = compileProject(project, outline);
-    const problems = mapProjectDiagnostics(again, check(again.source));
-    const at = problems[0].at;
-    expect(at.kind === "block" && st.source.slice(at.from, at.to)).toBe("Nope");
+  it("runs a subroutine and resets a timer with a reset coil", () => {
+    const p = run(PROJECT_EXAMPLES[1].create());
+    p.set("On", true);
+    p.scan();
+    expect(p.bool("Red")).toBe(true);
+    for (let i = 0; i < 55; i++) p.scan(100);
+    expect(p.bool("Green")).toBe(true);
+    expect(p.bool("Red")).toBe(false);
+    p.set("On", false);
+    p.scan();
+    p.scan();
+    expect(p.num("T37.ET")).toBe(0);
   });
 
-  it("checks tag addresses", () => {
+  it("TOF and TONR behave like the S7-200", () => {
     const project = newProject();
-    project.tags.push({ name: "A", type: "INT", initial: "", comment: "", address: "%I0.0" });
-    project.tags.push({ name: "B", type: "INT", initial: "", comment: "", address: "%MW10" });
-    project.tags.push({ name: "C", type: "BOOL", initial: "", comment: "", address: "%M11.0" });
-    project.tags.push({ name: "D", type: "BOOL", initial: "", comment: "", address: "%X1" });
-    expect(compileProject(project, outline).problems.map((p) => p.message)).toEqual([
-      "a INT doesn't fit at %I0.0",
-      "%M11.0 overlaps the address of 'B'",
-      "invalid address '%X1': use e.g. %I0.0, %Q0.1, %M10.0, %MW20, %IW64",
-    ]);
+    const main = project.blocks[0];
+    if (main.language !== "ladder") throw new Error();
+    const box = (type: string, instance: string, pt: string) => ({ kind: "box" as const, id: newId(), type, instance, pins: { PT: pt } });
+    const no = (operand: string) => ({ kind: "contact" as const, id: newId(), type: "no" as const, operand });
+    main.program.networks = [
+      { id: newId(), title: "", comment: "", elements: [no("I0.0"), box("TOF", "T38", "10")] },
+      { id: newId(), title: "", comment: "", elements: [no("I0.1"), box("TONR", "T5", "10")] },
+      { id: newId(), title: "", comment: "", elements: [no("I0.2"), { kind: "coil", id: newId(), type: "reset", operand: "T5" }] },
+    ];
+    const p = run(project);
+    p.set("I0.0", true);
+    p.scan();
+    expect(p.bool("T38")).toBe(true);
+    p.set("I0.0", false);
+    for (let i = 0; i < 5; i++) p.scan(100);
+    expect(p.bool("T38")).toBe(true);
+    for (let i = 0; i < 6; i++) p.scan(100);
+    expect(p.bool("T38")).toBe(false);
+
+    p.set("I0.1", true);
+    for (let i = 0; i < 6; i++) p.scan(100);
+    p.set("I0.1", false);
+    p.scan(100);
+    const kept = p.num("T5.ET");
+    expect(kept).toBeGreaterThanOrEqual(5);
+    p.set("I0.1", true);
+    for (let i = 0; i < 6; i++) p.scan(100);
+    expect(p.bool("T5")).toBe(true);
+    p.set("I0.1", false);
+    p.set("I0.2", true);
+    p.scan();
+    p.scan();
+    expect(p.num("T5.ET")).toBe(0);
+  });
+
+  it("reports wrong symbols, addresses and timers where they are", () => {
+    const project = newProject("x", "221 DC/DC/DC");
+    project.symbols = [
+      { name: "Start", address: "I0.0", comment: "" },
+      { name: "Start", address: "I0.1", comment: "" },
+      { name: "Q0.0", address: "Q0.0", comment: "" },
+      { name: "Far", address: "VW5000", comment: "" },
+    ];
+    project.data = [{ address: "MW0", value: "1", comment: "" }];
+    const main = project.blocks[0];
+    if (main.language !== "ladder") throw new Error();
+    main.program.networks = [
+      {
+        id: newId(),
+        title: "",
+        comment: "",
+        elements: [
+          { kind: "contact", id: "c1", type: "no", operand: "Unknown" },
+          { kind: "box", id: "b1", type: "TONR", instance: "T37", pins: { PT: "10" } },
+          { kind: "coil", id: "k1", type: "out", operand: "T37" },
+        ],
+      },
+    ];
+    const messages = compileProject(project).problems.map((p) => p.message);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        "'Start' is in the table twice",
+        "'Q0.0' looks like an address; choose another symbol",
+        "VW5000 is outside the V memory of the CPU 221 DC/DC/DC (VB0 – VB2047)",
+        "'MW0': the data block holds V memory, e.g. VB0, VW10, VD20, V0.1",
+        "'Unknown' is neither an address nor a symbol: add it to the symbol table",
+        "T37 can't be a TONR: use T0 – T31, T64 – T95",
+        "T37 is set by its box; a reset coil (R) resets it",
+      ]),
+    );
+  });
+
+  it("puts data block values into V memory", () => {
+    const project = newProject();
+    project.data = [{ address: "VW10", value: "1234", comment: "" }];
+    project.chart = [];
+    const main = project.blocks[0];
+    if (main.language !== "ladder") throw new Error();
+    main.program.networks = [
+      { id: newId(), title: "", comment: "", elements: [{ kind: "box", id: newId(), type: "MOVE", instance: "", pins: { IN: "VW10", OUT: "VW12" } }] },
+    ];
+    const p = run(project);
+    p.scan();
+    expect(p.num("VW12")).toBe(1234);
+  });
+
+  it("shows values by address, symbol and timer", () => {
+    const project = PROJECT_EXAMPLES[0].create();
+    const c = compileProject(project);
+    const shown = displayValues(c, project, {
+      _ldI0_0: { type: "BOOL", value: true },
+      "_ldTMR37.Q": { type: "BOOL", value: false },
+      "_ldTMR37.ET": { type: "INT", value: 12 },
+    });
+    expect(shown["I0.0"]?.value).toBe(true);
+    expect(shown.Start?.value).toBe(true);
+    expect(shown.T37?.value).toBe(false);
+    expect(shown["Delay.ET"]?.value).toBe(12);
+  });
+
+  it("names addresses in compiler messages", () => {
+    expect(readable("cannot assign BOOL to _ldVW10 or _ldI0_1, _ldTMR37.ET")).toBe("cannot assign BOOL to VW10 or I0.1, T37");
+  });
+
+  it("saves and opens projects", () => {
+    const project = PROJECT_EXAMPLES[1].create();
+    project.blocks.push(createBlock("sbr", 1, "fbd"));
+    const again = parseProject(serializeProject(project));
+    expect(serializeProject(again)).toBe(serializeProject(project));
+    expect(again.blocks.map((b) => [b.kind, b.number])).toEqual([["main", 1], ["sbr", 0], ["sbr", 1]]);
   });
 });

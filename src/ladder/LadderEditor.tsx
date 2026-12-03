@@ -14,8 +14,7 @@ import type { Strings } from "../i18n/strings";
 import type { TagValue } from "../sim/types";
 import { formatValue } from "../sim/values";
 import type { LadderProblem, Location } from "./compile";
-import { NetworkHeader, OperandInput, ProgramHeader, StPanel, groupProblems, isTyping, useEditorKeys } from "../graphical/ui";
-import { undeclared } from "./declare";
+import { NetworkHeader, OperandInput, ProgramHeader, groupProblems, isTyping, useEditorKeys } from "../graphical/ui";
 import { type SeriesPath, addBranch, insert, isInside, locate, move, remove, removeBranch, seriesAt, update } from "./edit";
 import { type Flow, TagLookup, evaluate } from "./evaluate";
 import {
@@ -71,8 +70,8 @@ export interface LadderEditorProps {
   problems: LadderProblem[];
   /** Selects and scrolls to a location when this changes. */
   reveal?: { at: Location; seq: number };
-  generated: string;
-  onConvertToSt(): void;
+  /** Symbols and addresses offered while typing an operand. */
+  operands?: string[];
   /** The rest of the project: user blocks and global variables. */
   context?: CompileContext;
   /** Inserts an element when this changes (instructions card). */
@@ -87,7 +86,6 @@ export function LadderEditor(props: LadderEditorProps) {
   const library = context.library;
   const [selection, setSelection] = useState<Selection>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
-  const [showSt, setShowSt] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [rungWidth, setRungWidth] = useState(MIN_RUNG_WIDTH);
@@ -105,11 +103,10 @@ export function LadderEditor(props: LadderEditorProps) {
 
   const problemsById = useMemo(() => groupProblems(problems), [problems]);
 
-  const missing = useMemo(() => undeclared(program, context), [program, context]);
 
   // Names for operand suggestions: variables and function block outputs.
   const suggestions = useMemo(() => {
-    const names = program.variables.map((v) => v.name).filter(Boolean);
+    const names = [...(props.operands ?? [])];
     for (const network of program.networks) {
       walk(network.elements, (e) => {
         const def = e.kind === "box" ? boxDef(e.type, library) : null;
@@ -119,7 +116,7 @@ export function LadderEditor(props: LadderEditorProps) {
       });
     }
     return [...new Set(names)];
-  }, [program, library]);
+  }, [program, library, props.operands]);
 
   const setNetwork = (index: number, network: Network, merge?: string) => {
     const networks = program.networks.slice();
@@ -303,7 +300,7 @@ export function LadderEditor(props: LadderEditorProps) {
                 .filter((b) => b.name.toLowerCase() !== program.name.trim().toLowerCase())
                 .map((b) => (
                   <option key={b.name} value={b.name}>
-                    {b.name} – {b.kind === "function_block" ? s.kindFb : s.kindFc}
+                    {b.name} – {s.subroutine}
                   </option>
                 ))}
             </optgroup>
@@ -325,16 +322,11 @@ export function LadderEditor(props: LadderEditorProps) {
         </button>
         <span className="sep" />
         <button onClick={addNetwork}>{s.addNetwork}</button>
-        <span className="grow" />
-        <label className="ld-toggle">
-          <input type="checkbox" checked={showSt} onChange={(e) => setShowSt(e.target.checked)} />
-          {s.showSt}
-        </label>
       </div>
 
       <div className="ld-body">
         <div className="ld-scroll" ref={scroller} onClick={(e) => e.target === e.currentTarget && setSelection(null)}>
-          <ProgramHeader s={s} program={program} onChange={onChange} problems={problemsById} missing={missing.length} onDeclare={() => onChange({ ...program, variables: [...program.variables, ...missing] })} />
+          <ProgramHeader s={s} program={program} onChange={onChange} />
           <datalist id="ld-operands">
             {suggestions.map((n) => (
               <option key={n} value={n} />
@@ -372,7 +364,6 @@ export function LadderEditor(props: LadderEditorProps) {
           ))}
           <p className="ld-hint">{s.ladderHint}</p>
         </div>
-        {showSt && <StPanel s={s} source={props.generated} onConvert={props.onConvertToSt} />}
       </div>
     </div>
   );

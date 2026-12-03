@@ -87,13 +87,15 @@ export interface BoxDef {
   user?: BlockInterface;
 }
 
+// S7-200 boxes: a timer (T37) or counter (C0) is named by its operand; its
+// bit and value are read as T37 / C0 in contacts and comparisons.
 const timer = (title: string): BoxDef => ({
   kind: "fb",
   title,
   powerIn: "IN",
   powerOut: "Q",
   inputs: ["PT"],
-  outputs: ["ET"],
+  outputs: [],
 });
 const math = (title: string, operator: string): BoxDef => ({
   kind: "op",
@@ -115,29 +117,28 @@ const compare = (title: string, operator: string): BoxDef => ({
 });
 
 export type BoxType =
-  | "TON" | "TOF" | "TP" | "CTU" | "CTD" | "SR" | "RS"
+  | "TON" | "TONR" | "TOF" | "CTU" | "CTD" | "CTUD"
   | "MOVE" | "ADD" | "SUB" | "MUL" | "DIV"
   | "EQ" | "NE" | "GT" | "GE" | "LT" | "LE";
 
 export const BOXES: Record<BoxType, BoxDef> = {
   TON: timer("TON"),
+  TONR: timer("TONR"),
   TOF: timer("TOF"),
-  TP: timer("TP"),
-  CTU: { kind: "fb", title: "CTU", powerIn: "CU", powerOut: "Q", inputs: ["R", "PV"], outputs: ["CV"] },
-  CTD: { kind: "fb", title: "CTD", powerIn: "CD", powerOut: "Q", inputs: ["LD", "PV"], outputs: ["CV"] },
-  SR: { kind: "fb", title: "SR", powerIn: "S1", powerOut: "Q1", inputs: ["R"], outputs: [] },
-  RS: { kind: "fb", title: "RS", powerIn: "S", powerOut: "Q1", inputs: ["R1"], outputs: [] },
-  MOVE: { kind: "op", title: "MOVE", powerIn: "EN", powerOut: "ENO", inputs: ["IN"], outputs: ["OUT"] },
-  ADD: math("ADD", "+"),
-  SUB: math("SUB", "-"),
-  MUL: math("MUL", "*"),
-  DIV: math("DIV", "/"),
-  EQ: compare("==", "="),
-  NE: compare("<>", "<>"),
-  GT: compare(">", ">"),
-  GE: compare(">=", ">="),
-  LT: compare("<", "<"),
-  LE: compare("<=", "<="),
+  CTU: { kind: "fb", title: "CTU", powerIn: "CU", powerOut: "Q", inputs: ["R", "PV"], outputs: [] },
+  CTD: { kind: "fb", title: "CTD", powerIn: "CD", powerOut: "Q", inputs: ["LD", "PV"], outputs: [] },
+  CTUD: { kind: "fb", title: "CTUD", powerIn: "CU", powerOut: "Q", inputs: ["CD", "R", "PV"], outputs: [] },
+  MOVE: { kind: "op", title: "MOV_W", powerIn: "EN", powerOut: "ENO", inputs: ["IN"], outputs: ["OUT"] },
+  ADD: math("ADD_I", "+"),
+  SUB: math("SUB_I", "-"),
+  MUL: math("MUL_I", "*"),
+  DIV: math("DIV_I", "/"),
+  EQ: compare("==I", "="),
+  NE: compare("<>I", "<>"),
+  GT: compare(">I", ">"),
+  GE: compare(">=I", ">="),
+  LT: compare("<I", "<"),
+  LE: compare("<=I", "<="),
 };
 
 export const BOX_TYPES = Object.keys(BOXES) as BoxType[];

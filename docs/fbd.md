@@ -9,17 +9,15 @@ PLCloud's FBD editor follows IEC 61131-3 and works like the FBD view of common e
 | `&` AND, `≥1` OR, `X` XOR | two or more BOOL (**+ Input** adds one) | BOOL |
 | `=` assignment | one BOOL | operand := input |
 | `S` / `R` | one BOOL | operand := TRUE / FALSE while the input is TRUE |
-| `TON`, `TOF`, `TP` | IN, PT | Q; ET to an operand |
-| `CTU` / `CTD` | CU / CD, R / LD, PV | Q; CV to an operand |
-| `SR` / `RS` | S1, R / S, R1 | Q1 |
-| `R_TRIG` / `F_TRIG` | CLK | Q, TRUE for one scan on an edge |
+| `TON`, `TOF`, `TONR` (T0 – T255) | IN, PT | timer bit |
+| `CTU` / `CTD` / `CTUD` (C0 – C255) | CU / CD, R / LD, PV | counter bit |
 | `MOVE` | EN (optional), IN | OUT |
 | `ADD`, `SUB`, `MUL`, `DIV` | EN (optional), IN1, IN2 | OUT |
 | `==`, `<>`, `>`, `>=`, `<`, `<=` | IN1, IN2 | BOOL |
 
 Any input can be negated (**○ Negate**): a small circle at the pin means NOT. Outputs can be nested: `ADD` into a comparison, a comparison into `&`, a timer into `S`. `EN` only works on an operation at the end of a tree, whose OUT goes to an operand; inside a tree an operation always passes its value on.
 
-Function blocks need an instance name; instances not in the variable table are declared automatically. Operands are ST expressions, as in the ladder editor.
+Timers and counters need a number (`T37`, `C0`), as in the ladder editor. Operands are addresses, symbols or constants, as in the ladder editor.
 
 ## Editing
 
@@ -38,7 +36,7 @@ While the PLC runs, BOOL wires are green when TRUE and blue dashed when FALSE, b
 
 ## How it runs
 
-The program is translated to Structured Text (*Show ST*), one statement per tree:
+The program is translated to Structured Text, one statement per tree:
 
 ```iecst
     (* Network 1: Self-holding circuit *)

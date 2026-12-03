@@ -19,7 +19,7 @@ import {
 export type FbdBlockType =
   | "AND" | "OR" | "XOR"
   | "ASSIGN" | "SET" | "RESET"
-  | "TON" | "TOF" | "TP" | "CTU" | "CTD" | "SR" | "RS" | "R_TRIG" | "F_TRIG"
+  | "TON" | "TONR" | "TOF" | "CTU" | "CTD" | "CTUD"
   | "MOVE" | "ADD" | "SUB" | "MUL" | "DIV"
   | "EQ" | "NE" | "GT" | "GE" | "LT" | "LE";
 
@@ -94,8 +94,10 @@ const logic = (title: string, operator: string): FbdBlockDef => ({
 const assign = (title: string): FbdBlockDef => ({
   kind: "assign", title, inputs: ["IN"], optional: [], main: null, extra: [], bool: false,
 });
+// S7-200 timers and counters are named by their operand (T37, C0); their
+// value is read as T37 / C0 elsewhere.
 const timer = (title: string): FbdBlockDef => ({
-  kind: "fb", title, inputs: ["IN", "PT"], optional: ["PT"], main: "Q", extra: ["ET"], bool: true,
+  kind: "fb", title, inputs: ["IN", "PT"], optional: [], main: "Q", extra: [], bool: true,
 });
 const math = (title: string, operator: string): FbdBlockDef => ({
   kind: "op", title, inputs: ["EN", "IN1", "IN2"], optional: ["EN"], main: "OUT", extra: [], bool: false, operator,
@@ -103,10 +105,6 @@ const math = (title: string, operator: string): FbdBlockDef => ({
 const compare = (title: string, operator: string): FbdBlockDef => ({
   kind: "cmp", title, inputs: ["IN1", "IN2"], optional: [], main: "OUT", extra: [], bool: true, operator,
 });
-const edge = (title: string): FbdBlockDef => ({
-  kind: "fb", title, inputs: ["CLK"], optional: [], main: "Q", extra: [], bool: true,
-});
-
 export const FBD_BLOCKS: Record<FbdBlockType, FbdBlockDef> = {
   AND: logic("&", "AND"),
   OR: logic("≥1", "OR"),
@@ -115,25 +113,22 @@ export const FBD_BLOCKS: Record<FbdBlockType, FbdBlockDef> = {
   SET: assign("S"),
   RESET: assign("R"),
   TON: timer("TON"),
+  TONR: timer("TONR"),
   TOF: timer("TOF"),
-  TP: timer("TP"),
-  CTU: { kind: "fb", title: "CTU", inputs: ["CU", "R", "PV"], optional: ["R", "PV"], main: "Q", extra: ["CV"], bool: true },
-  CTD: { kind: "fb", title: "CTD", inputs: ["CD", "LD", "PV"], optional: ["LD", "PV"], main: "Q", extra: ["CV"], bool: true },
-  SR: { kind: "fb", title: "SR", inputs: ["S1", "R"], optional: [], main: "Q1", extra: [], bool: true },
-  RS: { kind: "fb", title: "RS", inputs: ["S", "R1"], optional: [], main: "Q1", extra: [], bool: true },
-  R_TRIG: edge("R_TRIG"),
-  F_TRIG: edge("F_TRIG"),
-  MOVE: { kind: "op", title: "MOVE", inputs: ["EN", "IN"], optional: ["EN"], main: "OUT", extra: [], bool: false },
-  ADD: math("ADD", "+"),
-  SUB: math("SUB", "-"),
-  MUL: math("MUL", "*"),
-  DIV: math("DIV", "/"),
-  EQ: compare("==", "="),
-  NE: compare("<>", "<>"),
-  GT: compare(">", ">"),
-  GE: compare(">=", ">="),
-  LT: compare("<", "<"),
-  LE: compare("<=", "<="),
+  CTU: { kind: "fb", title: "CTU", inputs: ["CU", "R", "PV"], optional: ["R"], main: "Q", extra: [], bool: true },
+  CTD: { kind: "fb", title: "CTD", inputs: ["CD", "LD", "PV"], optional: ["LD"], main: "Q", extra: [], bool: true },
+  CTUD: { kind: "fb", title: "CTUD", inputs: ["CU", "CD", "R", "PV"], optional: ["CD", "R"], main: "Q", extra: [], bool: true },
+  MOVE: { kind: "op", title: "MOV_W", inputs: ["EN", "IN"], optional: ["EN"], main: "OUT", extra: [], bool: false },
+  ADD: math("ADD_I", "+"),
+  SUB: math("SUB_I", "-"),
+  MUL: math("MUL_I", "*"),
+  DIV: math("DIV_I", "/"),
+  EQ: compare("==I", "="),
+  NE: compare("<>I", "<>"),
+  GT: compare(">I", ">"),
+  GE: compare(">=I", ">="),
+  LT: compare("<I", "<"),
+  LE: compare("<=I", "<="),
 };
 
 export const FBD_BLOCK_TYPES = Object.keys(FBD_BLOCKS) as FbdBlockType[];

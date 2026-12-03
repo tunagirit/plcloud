@@ -46,7 +46,7 @@ export const FBD_EXAMPLES: { name: string; create(): FbdProgram }[] = [
           "Set Start to TRUE in the watch table, then back to FALSE: the motor keeps running until Stop goes FALSE.",
         ),
         net("Count the starts", [
-          block("CTU", ["Motor", "Overload", "1000"], { instance: "StartCounter", outputs: { CV: "Starts" } }),
+          block("CTU", ["Motor", "Overload", "1000"], { instance: "StartCounter" }),
         ]),
       ],
     }),

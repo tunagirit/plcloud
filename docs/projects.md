@@ -1,121 +1,103 @@
 # Projects
 
-Everything in PLCloud belongs to a **project**, organised like an S7-1200 project. The tree on the left shows it:
+Everything in PLCloud belongs to a **project** for one S7-200 CPU, organised like in the classic S7-200 programming software. The tree on the left shows it:
 
 ```
-PLC_1 [CPU 1214C DC/DC/DC]
-├─ Device configuration      CPU type and the simulated CPU (I/O panel)
-├─ Program blocks
-│  ├─ + Add new block
-│  ├─ OB  Main [OB1]          runs once per scan (the main cycle)
-│  ├─ FB  Motor [FB1]         block with memory
-│  ├─ FC  Scale [FC1]         block without memory
-│  ├─ DB  Motor1_DB [DB1]     instance DB of Motor
-│  └─ DB  Data_block_1 [DB3]  global DB
-└─ PLC tags
-   └─ Default tag table      %I / %Q / %M addresses
+Project1 (CPU 224 DC/DC/DC)
+├─ Program block
+│  ├─ OB   MAIN (OB1)       runs once per scan
+│  ├─ SBR  SBR_0 (SBR0)     subroutine, called from MAIN
+│  └─ ＋ Add subroutine
+├─ Symbol table             names for addresses
+├─ Status chart             live values, write, force
+├─ Data block               initial values of V memory
+└─ System block             CPU type
+Instructions                bit logic, compare, counters, math, move, timers, call subroutine
 ```
 
-| Block | What it is |
+**File → New** asks for the project name, the CPU type and the language (LAD or FBD). MAIN and every subroutine can be written in LAD or FBD. A subroutine runs only when it is called: put its box (*Instructions → Program control → SBR_0*) in a network of MAIN.
+
+## CPU types
+
+| CPU | Digital inputs | Digital outputs | Analog |
+|---|---|---|---|
+| CPU 221 | 6 (I0.0 – I0.5) | 4 (Q0.0 – Q0.3) | – |
+| CPU 222 | 8 (I0.0 – I0.7) | 6 (Q0.0 – Q0.5) | – |
+| CPU 224 | 14 (I0.0 – I1.5) | 10 (Q0.0 – Q1.1) | – |
+| CPU 224XP | 14 (I0.0 – I1.5) | 10 (Q0.0 – Q1.1) | 2 AI (AIW0, AIW2), 1 AQ (AQW0) |
+| CPU 226 | 24 (I0.0 – I2.7) | 16 (Q0.0 – Q1.7) | – |
+
+Each comes as DC/DC/DC or AC/DC/RLY. Change the CPU in the *System block* or under *PLC → Type*. The simulator always shows the inputs and outputs of the chosen CPU. Analog values range from 0 to 32000.
+
+## Addresses
+
+| Address | What it is |
 |---|---|
-| **OB** organization block | The main cycle (`Main [OB1]`). A project has exactly one. |
-| **FB** function block | Has memory. Each call has its own data: an instance DB, or a multi-instance inside another FB. |
-| **FC** function | No memory: returns a result computed from its inputs. |
-| **DB** data block | A *global DB* holds data for the whole program (`"Data_block_1".Count`). An *instance DB* holds the data of one FB call (`"Motor1_DB".Running`). |
+| `I0.0` … | digital input |
+| `Q0.0` … | digital output |
+| `M0.0` – `M31.7`, `MB0`, `MW0`, `MD0` | bit memory |
+| `V0.0`, `VB0`, `VW0`, `VD0` | variable memory (size depends on the CPU) |
+| `SM0.0` | always on |
+| `SM0.1` | on in the first scan only |
+| `SM0.4` / `SM0.5` | 30 s on / 30 s off, 0.5 s on / 0.5 s off |
+| `AIW0`, `AQW0` | analog input, analog output |
+| `T0` – `T255` | timers |
+| `C0` – `C255` | counters |
 
-Every OB, FB and FC can be written in SCL, LAD or FBD, and blocks in different languages can call each other. *Examples → Conveyor line* has a function block in LAD (`Motor`) and a function in SCL (`Scale`), both called from OB1 in FBD.
+Words (`VW`, `MW`) are INT, double words (`VD`, `MD`) DINT, bytes BYTE.
 
-## PLC tags and addresses
+## Symbol table
 
-Each tag in the *Default tag table* can have an address:
+Give addresses a name: `Start` = `I0.0`, `Motor` = `Q0.0`, `Delay` = `T37`. In the program you can then write `Start` instead of `I0.0`. PLCloud reports a symbol that looks like an address, a symbol used twice and an address the CPU does not have.
 
-| Address | Meaning | Type |
-|---|---|---|
-| `%I0.0` … `%I1.5` | Digital inputs of the CPU | BOOL |
-| `%Q0.0` … `%Q1.1` | Digital outputs | BOOL |
-| `%IW64`, `%IW66` | Analog inputs (0 … 27648) | INT / WORD |
-| `%QW64`, `%QW66` | Analog outputs (1215C) | INT / WORD |
-| `%M10.0`, `%MB12`, `%MW20`, `%MD30` | Bit memory | BOOL, BYTE/SINT, WORD/INT, DWORD/DINT/REAL |
+## Timers and counters
 
-In a block you can use the tag name (`"Start1"`) or the address (`%I0.0`): an address without a tag works too. In LAD and FBD the address is shown above each operand. PLCloud checks that the type fits the address and that two tags don't overlap.
+The timer number sets the type and the resolution, as on the S7-200:
 
-## Device configuration and the simulated CPU
+| Type | 1 ms | 10 ms | 100 ms |
+|---|---|---|---|
+| `TON`, `TOF` | T32, T96 | T33 – T36, T97 – T100 | T37 – T63, T101 – T255 |
+| `TONR` (retentive) | T0, T64 | T1 – T4, T65 – T68 | T5 – T31, T69 – T95 |
 
-*Device configuration* sets the PLC name and the CPU (1211C, 1212C, 1214C, 1215C); the CPU decides how many inputs and outputs there are. Below it is the simulated CPU, like PLCSIM: RUN / STOP / ERROR LEDs, RUN and STOP buttons, a button for every digital input (click to switch), an LED for every digital output and a slider for every analog input. The same panel is in the *CPU* tab of the task card on the right, so you can switch inputs while you look at the program.
+`PT` counts in ticks of that resolution: `T37` with `PT = 50` is 5 s. A timer's current value stops at 32767. Counters `C0` – `C255` are `CTU`, `CTD` or `CTUD`.
 
-To test: **Go online** → **Download to device** → **Start CPU**, then click the inputs.
+`T37` or `C0` used as a bit (a contact) is the timer/counter bit; used as a word (a comparison, `MOV_W`) it is the current value. `T37.ET` and `C0.CV` are also accepted. A reset coil `─(R)─` on `T37` or `C0` resets the timer or counter.
 
-## Working with blocks
+## Data block
 
-| Action | How |
-|---|---|
-| New block | **Add new block** in the tree (or *Project → Add new block*): OB, FB, FC or DB, name, language and number (automatic or your own) |
-| Instances | Insert a timer, counter or FB into OB1 and PLCloud creates its instance DB (`IEC_Timer_0_DB`, `Motor_DB`); inside an FB it becomes a multi-instance (`IEC_Timer_0_Instance`) |
-| Rename | LAD and FBD: the *Name* field above the variables. SCL: the name in the source (`FUNCTION_BLOCK "Motor"`). DB: the *Name* field. |
-| Change the kind | LAD and FBD: *Kind* next to the name. SCL: change the keyword. |
-| Delete | Select the block, then ✕ in the tree |
-| Save one block as a file | Select the block, then ⤓ in the tree |
-| Add a file to the project | **Open** a `.st`, `.lad.json` or `.fbd.json` file |
-| Convert to SCL | *Show SCL* → *Convert to SCL* replaces a LAD or FBD block with its SCL |
+Lines of an address and a value, e.g. `VW0` = `100`, `VB10` = `16#FF`, `V2.0` = `1`. The values are loaded with the program, so V memory starts with them.
 
-Clicking a block opens it in a tab; several blocks can be open at once. Undo and redo (Ctrl+Z / Ctrl+Y, or the *Edit* menu) work per block.
+## Running and monitoring
 
-The *Instructions* card on the right inserts contacts, coils, timers, counters, comparisons, math and your own blocks into the open block: click to insert at the selection (in SCL: at the cursor), or drag onto a wire or input.
+1. Press **⬇ Download**. The project is checked; problems are listed and you can click them to go there. Then it is loaded into the simulator and PLCloud asks whether to switch to RUN.
+2. In the **simulator** on the right, click an input switch to turn it on or off. The output LEDs show the outputs; RUN/STOP switches the CPU.
+3. **👁 Program status** shows the power flow in the ladder editor and the values in FBD.
+4. In the **status chart**, enter addresses or symbols (`I0.0`, `Motor`, `VW0`, `T37`, `C0`). Pick a format (signed, unsigned, hex, binary). Type a new value and press **Write**, or **F** to force it; **Unforce all** removes all forces.
 
-## Interfaces
-
-In ladder and FBD, each variable has a **section**:
-
-| Section | ST | Meaning |
-|---|---|---|
-| Input | `VAR_INPUT` | Passed in by the caller |
-| Output | `VAR_OUTPUT` | Read by the caller |
-| Static | `VAR` | Keeps its value between calls (in a function: reset on every call) |
-| Temp | `VAR_TEMP` | Reset at the start of every call |
-
-An OB has no inputs or outputs. A function has a **result type** (`VOID` for none); assign the result to the function's name, e.g. with a coil or an `=` box whose operand is the name.
-
-Functions keep nothing between calls, so a function can't contain timers, counters, edge detection or other function block instances. Put those in a function block.
-
-## Calling your blocks
-
-Function blocks and functions of the project are listed in the **Box** menu of LAD and FBD under *Project blocks*.
-
-- **LAD:** the box is called while power flows into `EN`, and `ENO` passes it on. A function block needs an instance (a DB, or a multi-instance in an FB); a new one is named automatically. The result of a function is the `RET_VAL` output.
-- **FBD:** a function block works like a timer: it gets an instance name, its first output feeds the next block and the others are written to operands. A function with a result can be used inside a tree, a function without one only at the end.
-- **SCL:** as usual, `"Motor1_DB"(Start := Go);` and `Speed := Scale(Raw := SpeedRaw, Max := 1500.0);`.
-
-When a block's interface changes, the boxes that call it follow: inputs are matched by name.
-
-## Monitoring
-
-While the PLC runs, the program shows its values directly; the tag table and DBs show a *Monitor value* column. To monitor a function block, open it and pick an instance at the top right (`Motor1_DB`, `Motor2_DB`, `Line_DB.Conveyor` for multi-instances): the block then shows that instance's values. Functions keep no values, so they can't be monitored.
+The simulator runs in the browser and is built in. To use PLCloudSim as a separate program instead, choose *PLC → Communication → PLCloudSim on this computer*.
 
 ## How it runs
 
-PLCloud compiles the whole project to one Structured Text source for the simulator: the PLC tags, DBs and the CPU's process image (`VAR_GLOBAL`), then every block. Addresses are replaced by their tags (or by hidden process-image variables), a global DB becomes a structure and an instance DB a global FB instance. Ladder and FBD blocks are translated to ST first. The compiler's errors are shown in the block, line or network they come from.
+The whole project is translated to one Structured Text source and loaded into PLCloudSim. Every address becomes a variable, every timer and counter an instance of a timer or counter block with the right resolution, MAIN and each subroutine a function block. Each scan first updates the SM bits, then runs MAIN.
 
 ## File format
 
-A project is saved as one JSON file (`.plcproj.json`). Ladder and FBD blocks have the same content as their own files ([ladder](ladder.md#file-format), [FBD](fbd.md#file-format)); ST blocks are the source text.
+A project is saved as one readable JSON file (`.plc200.json`):
 
 ```json
 {
-  "format": "plcloud-project",
+  "format": "plcloud-s7200",
   "version": 1,
-  "name": "Conveyor line",
+  "name": "Project1",
   "comment": "",
-  "device": { "name": "PLC_1", "cpu": "1214C" },
-  "tags": [{ "name": "EmergencyStop", "type": "BOOL", "address": "%I0.7", "initial": "", "comment": "TRUE = pressed" }],
+  "cpu": "224 DC/DC/DC",
   "blocks": [
-    { "language": "fbd", "number": 1, "program": { "format": "plcloud-fbd", "version": 1, "name": "Main", "...": "..." } },
-    { "language": "ladder", "program": { "format": "plcloud-ladder", "version": 1, "name": "Motor", "kind": "function_block", "...": "..." } },
-    { "language": "st", "source": "FUNCTION Scale : REAL\n..." }
+    { "id": "…", "kind": "main", "number": 0, "language": "ladder", "program": { "networks": [] } }
   ],
-  "dbs": [{ "name": "Motor1_DB", "number": 1, "comment": "", "instanceOf": "Motor", "variables": [] }]
+  "symbols": [{ "name": "Start", "address": "I0.0", "comment": "" }],
+  "chart": [{ "address": "Start", "format": "auto" }],
+  "data": [{ "address": "VW0", "value": "100", "comment": "" }]
 }
 ```
 
-In ladder and FBD programs, `kind` is `function_block` or `function` (left out for a program), `returnType` is the result type of a function, and each variable can have a `section`: `input`, `output` or `temp` (left out for static).
-
-Blocks have a `number` (OB1, FB1, …). In `dbs`, `instanceOf` names the FB (or `TON`, `CTU`, …) of an instance DB and is empty for a global DB, whose `variables` are its data.
+`program` is a ladder program ([ladder.md](ladder.md)) or an FBD program ([fbd.md](fbd.md)).

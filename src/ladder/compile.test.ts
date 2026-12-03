@@ -47,7 +47,7 @@ describe("ladder to ST", () => {
     expect(run(program, [{ scans: 2 }]).Motor).toBe(false);
     const tags = run(program, [{ write: { Start: true }, scans: 2 }, { write: { Start: false }, scans: 2 }]);
     expect(tags.Motor).toBe(true);
-    expect(tags.Starts).toBe(1);
+    expect(tags["StartCounter.CV"]).toBe(1);
     expect(run(program, [{ write: { Start: true }, scans: 2 }, { write: { Start: false, Stop: false }, scans: 2 }]).Motor).toBe(false);
   });
 

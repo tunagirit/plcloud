@@ -1,11 +1,10 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import type { Location, Problem } from "../graphical/codegen";
-import { NetworkHeader, OperandInput, ProgramHeader, StPanel, groupProblems, useEditorKeys } from "../graphical/ui";
+import { NetworkHeader, OperandInput, ProgramHeader, groupProblems, useEditorKeys } from "../graphical/ui";
 import type { Strings } from "../i18n/strings";
 import { TagLookup } from "../ladder/evaluate";
 import type { TagValue } from "../sim/types";
 import { formatValue } from "../sim/values";
-import { undeclaredFbd } from "./declare";
 import {
   type Slot,
   addInput,
@@ -68,8 +67,8 @@ export interface FbdEditorProps {
   values: Record<string, TagValue> | null;
   problems: Problem[];
   reveal?: { at: Location; seq: number };
-  generated: string;
-  onConvertToSt(): void;
+  /** Symbols and addresses offered while typing an operand. */
+  operands?: string[];
   /** The rest of the project: user blocks and global variables. */
   context?: CompileContext;
   /** Inserts a block when this changes (instructions card). */
@@ -87,15 +86,13 @@ export function FbdEditor(props: FbdEditorProps) {
   const program = useMemo(() => normalizeFbdProgram(props.program, library), [props.program, library]);
   const [selection, setSelection] = useState<Selection>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
-  const [showSt, setShowSt] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   const tags = useMemo(() => (values ? new TagLookup(values) : null), [values]);
   const problemsById = useMemo(() => groupProblems(problems), [problems]);
-  const missing = useMemo(() => undeclaredFbd(program, context), [program, context]);
 
   const suggestions = useMemo(() => {
-    const names = program.variables.map((v) => v.name).filter(Boolean);
+    const names = [...(props.operands ?? [])];
     for (const network of program.networks) {
       walkNetwork(network, (b) => {
         const def = fbdDef(b.type, library);
@@ -104,7 +101,7 @@ export function FbdEditor(props: FbdEditorProps) {
       });
     }
     return [...new Set(names)];
-  }, [program, library]);
+  }, [program, library, props.operands]);
 
   const setNetwork = (index: number, network: FbdNetwork, merge?: string) => {
     const networks = program.networks.slice();
@@ -248,7 +245,7 @@ export function FbdEditor(props: FbdEditorProps) {
                 .filter((b) => b.name.toLowerCase() !== program.name.trim().toLowerCase())
                 .map((b) => (
                   <option key={b.name} value={b.name}>
-                    {b.name} – {b.kind === "function_block" ? s.kindFb : s.kindFc}
+                    {b.name} – {s.subroutine}
                   </option>
                 ))}
             </optgroup>
@@ -277,23 +274,11 @@ export function FbdEditor(props: FbdEditorProps) {
         </button>
         <span className="sep" />
         <button onClick={addNetwork}>{s.addNetwork}</button>
-        <span className="grow" />
-        <label className="ld-toggle">
-          <input type="checkbox" checked={showSt} onChange={(e) => setShowSt(e.target.checked)} />
-          {s.showSt}
-        </label>
       </div>
 
       <div className="ld-body">
         <div className="ld-scroll" onClick={(e) => e.target === e.currentTarget && setSelection(null)}>
-          <ProgramHeader
-            s={s}
-            program={program}
-            onChange={onChange}
-            problems={problemsById}
-            missing={missing.length}
-            onDeclare={() => onChange({ ...program, variables: [...program.variables, ...missing] })}
-          />
+          <ProgramHeader s={s} program={program} onChange={onChange} />
           <datalist id="ld-operands">
             {suggestions.map((n) => (
               <option key={n} value={n} />
@@ -330,7 +315,6 @@ export function FbdEditor(props: FbdEditorProps) {
           ))}
           <p className="ld-hint">{s.fbdHint}</p>
         </div>
-        {showSt && <StPanel s={s} source={props.generated} onConvert={props.onConvertToSt} />}
       </div>
     </div>
   );
