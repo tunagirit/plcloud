@@ -3643,3 +3643,51 @@ kbd {
   color: #d1242f;
   font-size: 12px;
 }
+
+/* Instruction tree: boxes drawn as small blocks with their pins. */
+.navigator .instr-block {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-width: 58px;
+}
+.navigator .instr-block .pin {
+  width: 5px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
+.navigator .instr-block-body {
+  flex: 1;
+  padding: 0 4px;
+  border: 1px solid #5b6470;
+  border-top: 4px solid var(--block-color, #4a6fa5);
+  background: #fff;
+  color: #10161d;
+  font: 600 10px/13px ui-monospace, SFMono-Regular, Consolas, monospace;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 1px 1px 0 rgb(0 0 0 / 18%);
+}
+.navigator .instr-item:hover .instr-block-body {
+  border-color: var(--accent);
+}
+.navigator .instr-desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+.navigator .instr-block.cat-compare { --block-color: #8a6d1f; }
+.navigator .instr-block.cat-convert { --block-color: #6b4fa0; }
+.navigator .instr-block.cat-counters { --block-color: #a0522d; }
+.navigator .instr-block.cat-timers { --block-color: #2e7d6b; }
+.navigator .instr-block.cat-float { --block-color: #b04a7a; }
+.navigator .instr-block.cat-math { --block-color: #3c6db0; }
+.navigator .instr-block.cat-logic { --block-color: #5a7d2e; }
+.navigator .instr-block.cat-move { --block-color: #2f7fa0; }
+.navigator .instr-block.cat-control { --block-color: #8a3b3b; }
+.navigator .instr-block.cat-shift { --block-color: #5b6470; }
+.navigator .instr-block.cat-bit { --block-color: #3a4a5c; }

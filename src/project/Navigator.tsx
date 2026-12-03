@@ -99,7 +99,7 @@ export function Navigator({
   const instruction = (i: Instruction, lang: EditorLanguage) => {
     const insert: InsertItem =
       lang === "ladder" ? { language: lang, template: i.ladder! } : lang === "fbd" ? { language: lang, type: i.fbd! } : { language: lang, text: stlSnippet(i)! };
-    return <InstructionRow key={i.id} s={s} item={insert} title={i.title} symbol={i.symbol} hint={s.boxHints[i.hint] ?? hintOf(s, i.hint)} onInsert={onInsert} />;
+    return <InstructionRow key={i.id} s={s} item={insert} title={i.title} symbol={i.symbol} category={i.category} hint={s.boxHints[i.hint] ?? hintOf(s, i.hint)} onInsert={onInsert} />;
   };
 
   return (
@@ -190,11 +190,13 @@ function InstructionRow({
   title,
   symbol,
   hint,
+  category,
   onInsert,
 }: {
   s: Strings;
   item: InsertItem;
   title: string;
+  category?: string;
   symbol?: Parameters<typeof LadderSymbol>[0]["kind"];
   hint: string;
   onInsert(item: InsertItem): void;
@@ -215,12 +217,18 @@ function InstructionRow({
         }}
         onClick={() => onInsert(item)}
       >
-        {symbol && item.language === "ladder" ? (
+        {symbol ? (
           <span className="instr-symbol">
             <LadderSymbol kind={symbol} />
           </span>
-        ) : null}
-        <span className="instr-title">{symbol && item.language === "ladder" ? hint.split(":")[0] : title}</span>
+        ) : (
+          <span className={`instr-block cat-${category ?? "call"}`} aria-hidden>
+            <i className="pin in" />
+            <span className="instr-block-body">{title}</span>
+            <i className="pin out" />
+          </span>
+        )}
+        <span className={symbol ? "instr-title" : "instr-title instr-desc"}>{hint.split(":")[0]}</span>
       </button>
     </li>
   );
