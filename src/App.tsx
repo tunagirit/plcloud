@@ -18,7 +18,8 @@ import { parseValue } from "./sim/values";
 import { STRINGS, initialLang, type Lang, type Strings } from "./i18n/strings";
 import { LadderEditor } from "./ladder/LadderEditor";
 import { FbdEditor } from "./fbd/FbdEditor";
-import type { Template } from "./ladder/model";
+import { type Template, newId } from "./ladder/model";
+import { ladderToStl } from "./stl/convert";
 import type { CompileContext } from "./graphical/library";
 import { OperandHints } from "./graphical/ui";
 import {
@@ -54,6 +55,7 @@ import { channels, hiddenName, normalizeAddress, parseAddress, resolutionText, t
 import { useProject } from "./project/useProject";
 import { type Menu, MenuBar } from "./shell/MenuBar";
 import { Splitter } from "./shell/Splitter";
+import { StlEditor } from "./stl/StlEditor";
 
 const STORAGE_KEY = "plcloud.s7200.project";
 
@@ -168,6 +170,7 @@ export function App() {
   const [showKeys, setShowKeys] = useState(false);
   const [ladderInsert, setLadderInsert] = useState<{ template: Template; seq: number }>();
   const [fbdInsert, setFbdInsert] = useState<{ type: string; seq: number }>();
+  const [stlInsert, setStlInsert] = useState<{ text: string; seq: number }>();
   const [bottomTab, setBottomTab] = useState<{ tab: "problems" | "output"; seq: number }>();
   const [diagnosed, setDiagnosed] = useState<ProjectProblem[]>([]);
   const [reveal, setReveal] = useState<{ block: string; at: NonNullable<Extract<ProjectProblem["at"], { kind: "block" }>["at"]>; seq: number }>();
@@ -493,6 +496,24 @@ export function App() {
     ps.setProgram(id, withTimerNumbers(project, id, program), merge);
   }
 
+  /** The open LAD block as STL, as the classic editor's View > STL. */
+  function convertToStl() {
+    if (!block || block.language !== "ladder") return;
+    let program;
+    try {
+      program = ladderToStl(block.program);
+    } catch (e) {
+      window.alert(`${s.convertFailed}\n${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    if (!window.confirm(s.confirmConvertStl)) return;
+    const id = newId();
+    const from = block.id;
+    ps.update((p) => ({ ...p, blocks: p.blocks.map((b) => (b.id === from ? { ...b, id, language: "stl", program } : b)) }));
+    setTabs((list) => list.map((x) => (x === from ? id : x)));
+    setView(id);
+  }
+
   function addSubroutine() {
     const b = createBlock("sbr", nextSubroutine(project), main?.language ?? "ladder");
     ps.update((p) => ({ ...p, blocks: [...p.blocks, b] }));
@@ -668,7 +689,8 @@ export function App() {
   function insertItem(item: InsertItem) {
     if (!block || item.language !== block.language) return;
     if (item.language === "ladder") setLadderInsert({ template: item.template, seq: Date.now() });
-    else setFbdInsert({ type: item.type, seq: Date.now() });
+    else if (item.language === "fbd") setFbdInsert({ type: item.type, seq: Date.now() });
+    else setStlInsert({ text: item.text, seq: Date.now() });
   }
 
   // ─── Panels ─────────────────────────────────────────────────────────────
@@ -748,6 +770,7 @@ export function App() {
         { label: s.symbolTable, action: () => open("symbols") },
         { label: s.statusChart, action: () => open("chart") },
         { label: s.dataBlock, action: () => open("data") },
+        { label: s.convertToStl, disabled: block?.language !== "ladder", action: convertToStl },
         { label: s.systemBlock, action: () => open("system") },
         "separator",
         { label: s.navigator, checked: layout.showTree, action: () => toggle("showTree") },
@@ -1000,6 +1023,22 @@ export function App() {
                   operands={operands}
                   context={context}
                   insertRequest={ladderInsert}
+                />
+              )}
+              {block?.language === "stl" && (
+                <StlEditor
+                  key={block.id}
+                  s={s}
+                  program={block.program}
+                  onChange={(program, merge) => changeProgram(block.id, program, merge)}
+                  onUndo={() => ps.undo(block.id)}
+                  onRedo={() => ps.redo(block.id)}
+                  canUndo={ps.canUndo(block.id)}
+                  canRedo={ps.canRedo(block.id)}
+                  values={blockValues}
+                  problems={graphicalProblems(allProblems, block.id)}
+                  reveal={reveal?.block === block.id ? reveal : undefined}
+                  insertRequest={stlInsert}
                 />
               )}
               {block?.language === "fbd" && (

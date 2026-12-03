@@ -13,6 +13,7 @@ import type { BlockInterface, CompileContext } from "../graphical/library";
 import { compileFbd } from "../fbd/compile";
 import { type FbdBlock, type FbdProgram, fbdDef, walkNetwork } from "../fbd/model";
 import { compileLadder } from "../ladder/compile";
+import { type StlHost, compileStl, stlTimers } from "../stl/compile";
 import { type LadderProgram, boxDef, walk } from "../ladder/model";
 import type { Diagnostic, TagValue } from "../sim/types";
 import { type BlockKind, type Project, type ProjectBlock, blockName, cpu } from "./model";
@@ -124,9 +125,16 @@ export function compileProject(project: Project): CompiledProject {
     const add = (at: Location, message: string) => problems.push({ at: { kind: "block", block: b.id, at }, message });
     return localVariables(b, add);
   });
+  // STL is compiled right away: its operands are resolved while it is translated.
+  const stl = new Map<string, Compiled>();
   const rewritten = project.blocks.map((b, i) => {
     const add = (at: Location, message: string) => problems.push({ at: { kind: "block", block: b.id, at }, message });
     resolver.locals = new Map(temps[i].map((v) => [v.name.toLowerCase(), v.name]));
+    if (b.language === "stl") {
+      const program = { ...b.program, name: typeOf(b), kind: "function_block" as const, variables: temps[i] };
+      stl.set(b.id, compileStl(program, stlHost(resolver, library, add, b.kind), { library, globals: new Set() }));
+      return b.program;
+    }
     return b.language === "ladder" ? rewriteLadder(b.program, resolver, library, add, b.kind) : rewriteFbd(b.program, resolver, library, add, b.kind);
   });
 
@@ -205,7 +213,8 @@ export function compileProject(project: Project): CompiledProject {
   for (const p of problems) if (p.at.kind === "block") failed.add(p.at.block);
   const blocks: CompiledBlock[] = project.blocks.map((b, i) => {
     const program = { ...rewritten[i], name: typeOf(b), kind: "function_block" as const, variables: temps[i] };
-    const compiled = b.language === "ladder" ? compileLadder(program as LadderProgram, context) : compileFbd(program as FbdProgram, context);
+    const compiled =
+      stl.get(b.id) ?? (b.language === "ladder" ? compileLadder(program as LadderProgram, context) : compileFbd(program as FbdProgram, context));
     for (const p of compiled.problems) problems.push({ at: { kind: "block", block: b.id, at: p.at }, message: p.message });
     if (compiled.problems.length > 0) failed.add(b.id);
     const from = source.length;
@@ -260,7 +269,8 @@ function collectTimers(b: ProjectBlock, r: Resolver) {
     if (a.area === "C" && COUNTER_KINDS.has(type) && !r.counters.has(a.byte)) r.counters.set(a.byte, type as CounterKind);
   };
   if (b.language === "ladder") for (const n of b.program.networks) walk(n.elements, (e) => e.kind === "box" && visit(e.type, e.instance));
-  else for (const n of b.program.networks) walkNetwork(n, (x) => visit(x.type, x.instance));
+  else if (b.language === "fbd") for (const n of b.program.networks) walkNetwork(n, (x) => visit(x.type, x.instance));
+  else for (const [type, operand] of stlTimers(b.program)) visit(type, operand);
 }
 
 /** Records the timer or counter a box runs; returns its instance name. */
@@ -349,6 +359,24 @@ function bitRange(r: Resolver, text: string, count: string, value: string, at: L
     names.push(r.address(b));
   }
   return names.join(` := ${value}; `);
+}
+
+/** How STL lines get their operands: like the elements of LAD. */
+function stlHost(r: Resolver, library: Map<string, BlockInterface>, add: AddProblem, kind: BlockKind): StlHost {
+  return {
+    kind,
+    bit: (text, at) => operand(r, text, "bit", at, add),
+    value: (text, type, at) => operand(r, text, type, at, add),
+    target: (k, text, count, at) => {
+      if (count.trim() !== "1") return bitRange(r, text, count.trim(), k === "set" ? "TRUE" : "FALSE", at, add);
+      return coilTarget(r, text, k === "reset", at, add);
+    },
+    timer: (type, text, at) => boxInstance(type, text, r, at, add),
+    call: (name) => {
+      const sbr = library.get(name.trim().toLowerCase());
+      return sbr ? `${sbr.name}()` : null;
+    },
+  };
 }
 
 function rewriteLadder(program: LadderProgram, r: Resolver, library: Map<string, BlockInterface>, add: AddProblem, kind: BlockKind): LadderProgram {

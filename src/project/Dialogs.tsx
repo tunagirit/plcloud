@@ -95,6 +95,7 @@ export function NewProjectDialog({
             <select value={language} onChange={(e) => setLanguage(e.target.value as Language)}>
               <option value="ladder">LAD – {s.languageLadder}</option>
               <option value="fbd">FBD – {s.languageFbd}</option>
+              <option value="stl">STL – {s.languageStl}</option>
             </select>
           </label>
         </div>

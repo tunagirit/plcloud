@@ -15,7 +15,7 @@ Project1 (CPU 224 DC/DC/DC)
 Instructions                bit logic, compare, counters, math, move, timers, call subroutine
 ```
 
-**File → New** asks for the project name, the CPU type and the language (LAD or FBD). MAIN and every subroutine can be written in LAD or FBD. A subroutine runs only when it is called: put its box (*Instructions → Program control → SBR_0*) in a network of MAIN.
+**File → New** asks for the project name, the CPU type and the language (LAD, FBD or STL). MAIN and every subroutine can be written in LAD, FBD or STL ([stl.md](stl.md)). A subroutine runs only when it is called: put its box (*Instructions → Program control → SBR_0*) in a network of MAIN.
 
 ## CPU types
 
@@ -104,4 +104,4 @@ A project is saved as one readable JSON file (`.plc200.json`):
 }
 ```
 
-`program` is a ladder program ([ladder.md](ladder.md)) or an FBD program ([fbd.md](fbd.md)).
+`program` is a ladder program ([ladder.md](ladder.md)) an FBD program ([fbd.md](fbd.md)) or an STL program (`format: "plcloud-stl"`, networks with `title`, `comment` and `text`).

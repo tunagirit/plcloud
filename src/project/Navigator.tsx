@@ -6,16 +6,16 @@ import { type ReactNode, useState } from "react";
 import type { Strings } from "../i18n/strings";
 import { DRAG_TEMPLATE, LadderSymbol } from "../ladder/LadderEditor";
 import { DRAG_NEW } from "../fbd/FbdEditor";
-import { CATEGORIES, type EditorLanguage, INSTRUCTIONS, type Instruction, available } from "../shell/instructions";
+import { CATEGORIES, type EditorLanguage, INSTRUCTIONS, type Instruction, available, stlSnippet } from "../shell/instructions";
 import type { Template } from "../ladder/model";
 import { type Project, blockName, blockTitle, cpu } from "./model";
 
 /** What the editor shows: a block (by id) or one of the tables. */
 export type View = string | "symbols" | "chart" | "data" | "system";
 
-export const LANGUAGE_SHORT = { ladder: "LAD", fbd: "FBD" } as const;
+export const LANGUAGE_SHORT = { ladder: "LAD", fbd: "FBD", stl: "STL" } as const;
 
-export type InsertItem = { language: "ladder"; template: Template } | { language: "fbd"; type: string };
+export type InsertItem = { language: "ladder"; template: Template } | { language: "fbd"; type: string } | { language: "stl"; text: string };
 
 export function Navigator({
   s,
@@ -97,7 +97,8 @@ export function Navigator({
 
   const blocks = [...project.blocks].sort((a, b) => (a.kind === b.kind ? a.number - b.number : a.kind === "main" ? -1 : 1));
   const instruction = (i: Instruction, lang: EditorLanguage) => {
-    const insert: InsertItem = lang === "ladder" ? { language: lang, template: i.ladder! } : { language: lang, type: i.fbd! };
+    const insert: InsertItem =
+      lang === "ladder" ? { language: lang, template: i.ladder! } : lang === "fbd" ? { language: lang, type: i.fbd! } : { language: lang, text: stlSnippet(i)! };
     return <InstructionRow key={i.id} s={s} item={insert} title={i.title} symbol={i.symbol} hint={s.boxHints[i.hint] ?? hintOf(s, i.hint)} onInsert={onInsert} />;
   };
 
@@ -154,7 +155,13 @@ export function Navigator({
                       <InstructionRow
                         key={b.id}
                         s={s}
-                        item={language === "ladder" ? { language, template: { kind: "box", type: blockName(b) } } : { language, type: blockName(b) }}
+                        item={
+                          language === "ladder"
+                            ? { language, template: { kind: "box", type: blockName(b) } }
+                            : language === "fbd"
+                              ? { language, type: blockName(b) }
+                              : { language, text: `CALL\t${blockName(b)}` }
+                        }
                         title={blockName(b)}
                         hint={`${s.subroutine} ${blockName(b)}`}
                         onInsert={onInsert}
@@ -201,7 +208,9 @@ function InstructionRow({
         draggable
         onDragStart={(e) => {
           if (item.language === "ladder") e.dataTransfer.setData(DRAG_TEMPLATE, JSON.stringify(item.template));
-          else e.dataTransfer.setData(DRAG_NEW, item.type);
+          else if (item.language === "fbd") e.dataTransfer.setData(DRAG_NEW, item.type);
+          // STL: dropped into the text as a line.
+          else e.dataTransfer.setData("text/plain", `${item.text.replace(/\t/g, " ")}\n`);
           e.dataTransfer.effectAllowed = "copy";
         }}
         onClick={() => onInsert(item)}

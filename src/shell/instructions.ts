@@ -60,10 +60,38 @@ export const INSTRUCTIONS: Instruction[] = [
   box("TOF", "timers", "TOF"),
 ];
 
-export type EditorLanguage = "ladder" | "fbd";
+export type EditorLanguage = "ladder" | "fbd" | "stl";
 
 export function available(i: Instruction, language: EditorLanguage): boolean {
+  if (language === "stl") return stlSnippet(i) !== undefined;
   return language === "ladder" ? i.ladder !== undefined : i.fbd !== undefined;
+}
+
+/** STL mnemonic of an operation (MOV_W → MOVW). */
+const STL_NAMES: Record<string, string> = {
+  MOV_B: "MOVB", MOV_W: "MOVW", MOV_DW: "MOVD", MOV_R: "MOVR", B_I: "BTI", I_B: "ITB", I_DI: "ITD", DI_I: "DTI", DI_R: "DTR",
+  ADD_I: "+I", SUB_I: "-I", MUL_I: "*I", DIV_I: "/I", ADD_DI: "+D", SUB_DI: "-D", MUL_DI: "*D", DIV_DI: "/D",
+  ADD_R: "+R", SUB_R: "-R", MUL_R: "*R", DIV_R: "/R", INC_B: "INCB", INC_W: "INCW", INC_DW: "INCD", DEC_B: "DECB", DEC_W: "DECW", DEC_DW: "DECD",
+  INV_B: "INVB", INV_W: "INVW", INV_DW: "INVD", I_BCD: "IBCD", BCD_I: "BCDI",
+  WAND_B: "ANDB", WAND_W: "ANDW", WAND_DW: "ANDD", WOR_B: "ORB", WOR_W: "ORW", WOR_DW: "ORD", WXOR_B: "XORB", WXOR_W: "XORW", WXOR_DW: "XORD",
+};
+const STL_BITS: Record<string, string> = { no: "LD", nc: "LDN", pos: "EU", neg: "ED", not: "NOT", out: "=", set: "S", reset: "R" };
+
+/** The STL line an instruction inserts (a template to complete), or `undefined`. */
+export function stlSnippet(i: Instruction): string | undefined {
+  if (STL_BITS[i.id]) return { EU: "EU", ED: "ED", NOT: "NOT", S: "S\t, 1", R: "R\t, 1" }[STL_BITS[i.id]] ?? `${STL_BITS[i.id]}\t`;
+  if (["TON", "TONR", "TOF"].includes(i.id)) return `${i.id}\tT37, 100`;
+  if (["CTU", "CTD", "CTUD"].includes(i.id)) return `${i.id}\tC0, 10`;
+  const cmp = /^(EQ|NE|GE|LE|GT|LT)_([BIDR])$/.exec(i.id);
+  if (cmp) return `LD${{ B: "B", I: "W", D: "D", R: "R" }[cmp[2]]}${{ EQ: "=", NE: "<>", GE: ">=", LE: "<=", GT: ">", LT: "<" }[cmp[1]]}\t, `;
+  const shift = /^(SHL|SHR|ROL|ROR)_(B|W|DW)$/.exec(i.id);
+  if (shift) return `${{ SHL: "SL", SHR: "SR", ROL: "RL", ROR: "RR" }[shift[1]]}${shift[2] === "DW" ? "D" : shift[2]}\t, `;
+  if (STL_NAMES[i.id]) return `${STL_NAMES[i.id]}\t, `;
+  if (["ROUND", "TRUNC", "SEG", "DECO", "SQRT", "SIN", "COS", "TAN", "LN", "EXP"].includes(i.id)) return `${i.id}\t, `;
+  if (["SWAP", "WDR"].includes(i.id)) return i.id === "SWAP" ? "SWAP\t" : "WDR";
+  if (i.id === "END") return "END";
+  if (i.id === "RET") return "CRET";
+  return undefined;
 }
 
 /** The tree category of a box or block type. */

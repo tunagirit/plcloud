@@ -5,8 +5,9 @@
 import { type FbdProgram, newFbdProgram, parseFbdProgram, serializeFbdProgram } from "../fbd/model";
 import { type LadderProgram, newId, newProgram, parseProgram, serializeProgram } from "../ladder/model";
 import { DEFAULT_CPU, type Symbol, cpuOf } from "./s7200";
+import { type StlProgram, newStlProgram, parseStlProgram, serializeStlProgram } from "../stl/model";
 
-export type Language = "ladder" | "fbd";
+export type Language = "ladder" | "fbd" | "stl";
 
 /** MAIN (the main program, OB1) or a subroutine (SBR_n). */
 export type BlockKind = "main" | "sbr";
@@ -14,6 +15,7 @@ export type BlockKind = "main" | "sbr";
 export type ProjectBlock = (
   | { id: string; language: "ladder"; program: LadderProgram }
   | { id: string; language: "fbd"; program: FbdProgram }
+  | { id: string; language: "stl"; program: StlProgram }
 ) & {
   kind: BlockKind;
   /** Subroutine number (SBR_0 is 0); 1 for MAIN (OB1). */
@@ -63,6 +65,7 @@ export function blockTitle(b: { kind: BlockKind; number: number }): string {
 
 export function createBlock(kind: BlockKind, number: number, language: Language): ProjectBlock {
   const name = blockName({ kind, number });
+  if (language === "stl") return { id: newId(), kind, number, language, program: newStlProgram(name) };
   return language === "ladder"
     ? { id: newId(), kind, number, language, program: newProgram(name) }
     : { id: newId(), kind, number, language, program: newFbdProgram(name) };
@@ -114,6 +117,7 @@ export function parseProject(text: string): Project {
     try {
       if (b.language === "ladder") return { id: newId(), kind, number, language: "ladder", program: { ...parseProgram(JSON.stringify(b.program)), name } };
       if (b.language === "fbd") return { id: newId(), kind, number, language: "fbd", program: { ...parseFbdProgram(JSON.stringify(b.program)), name } };
+      if (b.language === "stl") return { id: newId(), kind, number, language: "stl", program: { ...parseStlProgram(JSON.stringify(b.program)), name } };
     } catch (e) {
       throw new Error(`${name}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -139,7 +143,8 @@ export function parseProject(text: string): Project {
 
 export function serializeProject(project: Project): string {
   const blocks = project.blocks.map((b) => {
-    const program = JSON.parse(b.language === "ladder" ? serializeProgram(b.program) : serializeFbdProgram(b.program)) as unknown;
+    const text = b.language === "ladder" ? serializeProgram(b.program) : b.language === "fbd" ? serializeFbdProgram(b.program) : serializeStlProgram(b.program);
+    const program = JSON.parse(text) as unknown;
     return { kind: b.kind, number: b.number, language: b.language, program };
   });
   const { format, version, name, comment, cpu, symbols, chart, data } = project;

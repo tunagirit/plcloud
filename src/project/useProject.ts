@@ -3,13 +3,14 @@
 import { useCallback, useRef, useState } from "react";
 import type { FbdProgram } from "../fbd/model";
 import type { LadderProgram } from "../ladder/model";
+import type { StlProgram } from "../stl/model";
 import type { Project, ProjectBlock } from "./model";
 
 const LIMIT = 200;
 /** Edits with the same merge key within this time are one undo step. */
 const MERGE_MS = 1500;
 
-type Program = LadderProgram | FbdProgram;
+type Program = LadderProgram | FbdProgram | StlProgram;
 
 interface Stack {
   past: Program[];
@@ -35,7 +36,11 @@ function replaceBlock(project: Project, id: string, change: (b: ProjectBlock) =>
 }
 
 const withProgram = (b: ProjectBlock, program: Program): ProjectBlock =>
-  b.language === "ladder" ? { ...b, program: program as LadderProgram } : { ...b, program: program as FbdProgram };
+  b.language === "ladder"
+    ? { ...b, program: program as LadderProgram }
+    : b.language === "fbd"
+      ? { ...b, program: program as FbdProgram }
+      : { ...b, program: program as StlProgram };
 
 export function useProject(initial: () => Project): ProjectState {
   const [project, setProject] = useState(initial);
