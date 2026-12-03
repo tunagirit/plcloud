@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type DragEvent,
   type HTMLAttributes,
   type MouseEvent,
@@ -15,6 +14,7 @@ import type { Strings } from "../i18n/strings";
 import type { TagValue } from "../sim/types";
 import { formatValue } from "../sim/values";
 import type { LadderProblem, Location } from "./compile";
+import { NetworkHeader, OperandInput, ProgramHeader, StPanel, groupProblems, isTyping, useEditorKeys } from "../graphical/ui";
 import { undeclared } from "./declare";
 import { type SeriesPath, addBranch, insert, isInside, locate, move, remove, removeBranch, seriesAt, update } from "./edit";
 import { type Flow, TagLookup, evaluate } from "./evaluate";
@@ -75,11 +75,6 @@ export interface LadderEditorProps {
 
 const samePath = (a: SeriesPath, b: SeriesPath) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
-}
-
 export function LadderEditor(props: LadderEditorProps) {
   const { s, program, onChange, values, problems, reveal } = props;
   const [selection, setSelection] = useState<Selection>(null);
@@ -100,20 +95,7 @@ export function LadderEditor(props: LadderEditorProps) {
 
   const tags = useMemo(() => (values ? new TagLookup(values) : null), [values]);
 
-  const problemsById = useMemo(() => {
-    const map = new Map<string, string[]>();
-    const key = (at: Location) =>
-      at.kind === "element" ? at.id : at.kind === "network" ? `net:${at.network}` : at.kind === "variable" ? `var:${at.index}` : "program";
-    for (const p of problems) {
-      const k = key(p.at);
-      map.set(k, [...(map.get(k) ?? []), p.message]);
-      if (p.at.kind === "element") {
-        const n = `net:${p.at.network}`;
-        map.set(n, [...(map.get(n) ?? []), p.message]);
-      }
-    }
-    return map;
-  }, [problems]);
+  const problemsById = useMemo(() => groupProblems(problems), [problems]);
 
   const missing = useMemo(() => undeclared(program), [program]);
 
@@ -222,32 +204,7 @@ export function LadderEditor(props: LadderEditorProps) {
     setSelection(null);
   }
 
-  // Keyboard: Delete, Escape, Ctrl+Z / Ctrl+Y (outside text fields).
-  const keys = useRef({ deleteSelection, onUndo: props.onUndo, onRedo: props.onRedo });
-  keys.current = { deleteSelection, onUndo: props.onUndo, onRedo: props.onRedo };
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
-      const mod = e.ctrlKey || e.metaKey;
-      if (e.key === "Delete" || e.key === "Backspace") {
-        e.preventDefault();
-        keys.current.deleteSelection();
-      } else if (e.key === "Escape") {
-        setSelection(null);
-      } else if (mod && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) keys.current.onRedo();
-        else keys.current.onUndo();
-      } else if (mod && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        keys.current.onRedo();
-      }
-    };
-    el.addEventListener("keydown", onKey);
-    return () => el.removeEventListener("keydown", onKey);
-  }, []);
+  useEditorKeys(root, { onDelete: deleteSelection, onEscape: () => setSelection(null), onUndo: props.onUndo, onRedo: props.onRedo });
 
   // Reveal a problem's location.
   useEffect(() => {
@@ -381,137 +338,9 @@ export function LadderEditor(props: LadderEditorProps) {
           ))}
           <p className="ld-hint">{s.ladderHint}</p>
         </div>
-        {showSt && (
-          <aside className="ld-st">
-            <header>
-              <span>{s.generatedSt}</span>
-              <button className="small" onClick={props.onConvertToSt}>
-                {s.convertToSt}
-              </button>
-            </header>
-            <pre>{props.generated}</pre>
-          </aside>
-        )}
+        {showSt && <StPanel s={s} source={props.generated} onConvert={props.onConvertToSt} />}
       </div>
     </div>
-  );
-}
-
-// ─── Program header and variable table ──────────────────────────────────────
-
-const TYPES = [
-  "BOOL", "INT", "DINT", "REAL", "LREAL", "TIME", "SINT", "LINT", "UINT", "UDINT", "BYTE", "WORD", "DWORD", "STRING",
-  "TON", "TOF", "TP", "CTU", "CTD", "CTUD", "R_TRIG", "F_TRIG", "SR", "RS",
-];
-
-function ProgramHeader({
-  s,
-  program,
-  onChange,
-  problems,
-  missing,
-  onDeclare,
-}: {
-  s: Strings;
-  program: LadderProgram;
-  onChange: LadderEditorProps["onChange"];
-  problems: Map<string, string[]>;
-  missing: number;
-  onDeclare(): void;
-}) {
-  const setVar = (index: number, field: "name" | "type" | "initial" | "comment", value: string) => {
-    const variables = program.variables.slice();
-    variables[index] = { ...variables[index], [field]: value };
-    onChange({ ...program, variables }, `var:${index}:${field}`);
-  };
-  const programProblem = problems.get("program");
-  return (
-    <section className="ld-program">
-      <div className="ld-program-row">
-        <label>
-          {s.programLabel}
-          <input
-            className={`ld-program-name${programProblem ? " invalid" : ""}`}
-            value={program.name}
-            title={programProblem?.join("\n")}
-            onChange={(e) => onChange({ ...program, name: e.target.value }, "name")}
-          />
-        </label>
-        <input
-          className="ld-program-comment"
-          placeholder={s.commentPlaceholder}
-          value={program.comment}
-          onChange={(e) => onChange({ ...program, comment: e.target.value }, "comment")}
-        />
-      </div>
-      <details className="ld-vars" open>
-        <summary>
-          {s.variables} <span className="ld-count">({program.variables.length})</span>
-        </summary>
-        <datalist id="ld-types">
-          {TYPES.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
-        <table>
-          <thead>
-            <tr>
-              <th>{s.name}</th>
-              <th>{s.type}</th>
-              <th>{s.initialValue}</th>
-              <th>{s.comment}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {program.variables.map((v, i) => {
-              const problem = problems.get(`var:${i}`);
-              return (
-                <tr key={i} data-variable={i} className={problem ? "invalid" : undefined} title={problem?.join("\n")}>
-                  <td>
-                    <input aria-label={s.name} value={v.name} onChange={(e) => setVar(i, "name", e.target.value)} />
-                  </td>
-                  <td>
-                    <input aria-label={s.type} list="ld-types" value={v.type} onChange={(e) => setVar(i, "type", e.target.value)} />
-                  </td>
-                  <td>
-                    <input aria-label={s.initialValue} value={v.initial} onChange={(e) => setVar(i, "initial", e.target.value)} />
-                  </td>
-                  <td>
-                    <input aria-label={s.comment} value={v.comment} onChange={(e) => setVar(i, "comment", e.target.value)} />
-                  </td>
-                  <td>
-                    <button
-                      className="small"
-                      title={s.deleteVariable}
-                      aria-label={s.deleteVariable}
-                      onClick={() => onChange({ ...program, variables: program.variables.filter((_, k) => k !== i) })}
-                    >
-                      ✕
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <div className="ld-vars-actions">
-          <button
-            className="small"
-            onClick={() =>
-              onChange({ ...program, variables: [...program.variables, { name: "", type: "BOOL", initial: "", comment: "" }] })
-            }
-          >
-            {s.addVariable}
-          </button>
-          {missing > 0 && (
-            <button className="small primary" onClick={onDeclare}>
-              {s.declareMissing(missing)}
-            </button>
-          )}
-        </div>
-      </details>
-    </section>
   );
 }
 
@@ -578,38 +407,16 @@ const NetworkView = memo(function NetworkView(props: NetworkViewProps) {
 
   return (
     <section className={`ld-network${problem ? " has-problem" : ""}`} data-network={index}>
-      <header className="ld-network-header">
-        <span className="ld-network-number" title={problem?.join("\n")}>
-          {problem ? "⚠ " : ""}
-          {s.network} {index + 1}
-        </span>
-        <input
-          className="ld-network-title"
-          placeholder={s.titlePlaceholder}
-          value={network.title}
-          onChange={(e) => props.onChange({ ...network, title: e.target.value }, `title:${network.id}`)}
-        />
-        <button className="small" disabled={index === 0} onClick={() => props.onMove(-1)} title={s.moveUp} aria-label={s.moveUp}>
-          ↑
-        </button>
-        <button
-          className="small"
-          disabled={index === props.count - 1}
-          onClick={() => props.onMove(1)}
-          title={s.moveDown}
-          aria-label={s.moveDown}
-        >
-          ↓
-        </button>
-        <button className="small" onClick={props.onDelete} title={s.deleteNetwork} aria-label={s.deleteNetwork}>
-          ✕
-        </button>
-      </header>
-      <input
-        className="ld-network-comment"
-        placeholder={s.commentPlaceholder}
-        value={network.comment}
-        onChange={(e) => props.onChange({ ...network, comment: e.target.value }, `comment:${network.id}`)}
+      <NetworkHeader
+        s={s}
+        index={index}
+        count={props.count}
+        title={network.title}
+        comment={network.comment}
+        problem={problem}
+        onChange={(change, merge) => props.onChange({ ...network, ...change }, merge && `${merge}:${network.id}`)}
+        onMove={props.onMove}
+        onDelete={props.onDelete}
       />
       <div
         className="ld-rung"
@@ -762,40 +569,6 @@ function ElementView(props: ElementViewProps) {
 function lastBranchWire(p: PlacedElement): number {
   const e = p.element as Extract<Element, { kind: "parallel" }>;
   return p.h - measureSeries(e.branches[e.branches.length - 1]).h + WIRE_Y;
-}
-
-function OperandInput({
-  value,
-  onChange,
-  autoFocus,
-  className,
-  style,
-  placeholder = "??",
-  label,
-}: {
-  value: string;
-  onChange(v: string): void;
-  autoFocus?: boolean;
-  className: string;
-  style?: CSSProperties;
-  placeholder?: string;
-  label?: string;
-}) {
-  return (
-    <input
-      className={`${className}${value.trim() ? "" : " empty"}`}
-      style={style}
-      value={value}
-      placeholder={placeholder}
-      aria-label={label ?? "operand"}
-      list="ld-operands"
-      spellCheck={false}
-      autoFocus={autoFocus}
-      draggable={false}
-      onDragStart={(e) => e.preventDefault()}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  );
 }
 
 function BoxView(props: ElementViewProps & { box: Box; common: HTMLAttributes<HTMLDivElement> }) {

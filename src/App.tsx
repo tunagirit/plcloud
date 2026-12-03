@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Editor } from "./editor/Editor";
 import { WatchTable } from "./components/WatchTable";
 import { BottomPanel, type LogEntry, type Problem } from "./components/BottomPanel";
@@ -8,14 +8,47 @@ import { IN_APP, openProgramFile, saveProgramFile } from "./platform";
 import type { Diagnostic, PlcState, TagInfo, TagValue } from "./sim/types";
 import { STRINGS, initialLang, type Lang } from "./i18n/strings";
 import { EXAMPLES } from "./examples";
-import { checkSource } from "./sim/wasm";
 import { LadderEditor } from "./ladder/LadderEditor";
-import { GENERATED_PREFIX, type LadderProblem, type Location, compileLadder, mapDiagnostics } from "./ladder/compile";
+import { compileLadder } from "./ladder/compile";
 import { LADDER_EXAMPLES } from "./ladder/examples";
 import { type LadderProgram, newProgram, parseProgram, serializeProgram } from "./ladder/model";
-import { useHistory } from "./ladder/history";
+import { FbdEditor } from "./fbd/FbdEditor";
+import { compileFbd } from "./fbd/compile";
+import { FBD_EXAMPLES } from "./fbd/examples";
+import { type FbdProgram, newFbdProgram, parseFbdProgram, serializeFbdProgram } from "./fbd/model";
+import { GENERATED_PREFIX, type Location } from "./graphical/codegen";
+import { useGraphical } from "./graphical/useGraphical";
 
-type Mode = "st" | "ladder";
+type Mode = "st" | "ladder" | "fbd";
+const MODES: Mode[] = ["st", "ladder", "fbd"];
+/** File name endings of the graphical languages. */
+const EXTENSION = { ladder: ".lad.json", fbd: ".fbd.json" } as const;
+
+const LADDER_OPTIONS = {
+  storageKey: "plcloud.ladder",
+  initial: (): LadderProgram => {
+    try {
+      return parseProgram(load("plcloud.ladder", ""));
+    } catch {
+      return LADDER_EXAMPLES[0].create();
+    }
+  },
+  serialize: serializeProgram,
+  compile: compileLadder,
+};
+
+const FBD_OPTIONS = {
+  storageKey: "plcloud.fbd",
+  initial: (): FbdProgram => {
+    try {
+      return parseFbdProgram(load("plcloud.fbd", ""));
+    } catch {
+      return FBD_EXAMPLES[0].create();
+    }
+  },
+  serialize: serializeFbdProgram,
+  compile: compileFbd,
+};
 
 interface DocState {
   /** The file being edited (`null`: not saved yet). */
@@ -26,17 +59,10 @@ interface DocState {
 
 const NO_FILE: DocState = { file: null, saved: null };
 
-function initialLadder(): LadderProgram {
-  try {
-    return parseProgram(load("plcloud.ladder", ""));
-  } catch {
-    return LADDER_EXAMPLES[0].create();
-  }
-}
-
-/** Ladder files are JSON; everything else is Structured Text. */
-function isLadderFile(name: string, content: string): boolean {
-  return /\.json$/i.test(name) || content.trimStart().startsWith("{");
+/** Which editor a file belongs to: graphical programs are JSON with a `format`. */
+function fileMode(name: string, content: string): Mode {
+  if (!/\.json$/i.test(name) && !content.trimStart().startsWith("{")) return "st";
+  return /"format"\s*:\s*"plcloud-fbd"/.test(content) ? "fbd" : "ladder";
 }
 
 type Target = "app" | "browser" | "local";
@@ -74,13 +100,17 @@ export function App() {
   const s = STRINGS[lang];
   const [source, setSource] = useState(() => load("plcloud.source", EXAMPLES[0].source));
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
-  const [mode, setMode] = useState<Mode>(() => (load("plcloud.mode", "st") === "ladder" ? "ladder" : "st"));
-  const ladderHistory = useHistory<LadderProgram>(initialLadder);
-  const ladder = ladderHistory.value;
-  const [ladderProblems, setLadderProblems] = useState<LadderProblem[]>([]);
+  const [mode, setMode] = useState<Mode>(() => {
+    const saved = load("plcloud.mode", "st") as Mode;
+    return MODES.includes(saved) ? saved : "st";
+  });
+  const ladder = useGraphical(LADDER_OPTIONS);
+  const fbd = useGraphical(FBD_OPTIONS);
+  /** The graphical program being edited, if any. */
+  const graphical = mode === "ladder" ? ladder : mode === "fbd" ? fbd : null;
   const [reveal, setReveal] = useState<{ at: Location; seq: number }>();
   const [target, setTarget] = useState<Target>(initialTarget);
-  const [docs, setDocs] = useState<Record<Mode, DocState>>({ st: NO_FILE, ladder: NO_FILE });
+  const [docs, setDocs] = useState<Record<Mode, DocState>>({ st: NO_FILE, ladder: NO_FILE, fbd: NO_FILE });
   const [url, setUrl] = useState(() => load("plcloud.url", DEFAULT_URL));
   const [connection, setConnection] = useState<Connection>("disconnected");
   const [server, setServer] = useState("");
@@ -103,28 +133,7 @@ export function App() {
   }, []);
 
   useEffect(() => store("plcloud.source", source), [source]);
-  const ladderText = useMemo(() => serializeProgram(ladder), [ladder]);
-  useEffect(() => store("plcloud.ladder", ladderText), [ladderText]);
   useEffect(() => store("plcloud.mode", mode), [mode]);
-
-  // Ladder: our own checks first, then the real compiler on the generated ST.
-  const compiled = useMemo(() => compileLadder(ladder), [ladder]);
-  useEffect(() => {
-    if (compiled.problems.length > 0) {
-      setLadderProblems(compiled.problems);
-      return;
-    }
-    let current = true;
-    const timer = setTimeout(() => {
-      checkSource(compiled.source)
-        .then((d) => current && setLadderProblems(mapDiagnostics(compiled, d)))
-        .catch(() => current && setLadderProblems([]));
-    }, 300);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [compiled]);
   useEffect(() => {
     store("plcloud.lang", lang);
     document.documentElement.lang = lang;
@@ -232,13 +241,13 @@ export function App() {
     run(async (plc) => {
       let code = source;
       let name = programName(source);
-      if (mode === "ladder") {
-        if (ladderProblems.length > 0) {
-          addLog(s.fixProblems(ladderProblems.length), "error");
+      if (graphical) {
+        if (graphical.problems.length > 0) {
+          addLog(s.fixProblems(graphical.problems.length), "error");
           return;
         }
-        code = compiled.source;
-        name = ladder.name.trim();
+        code = graphical.compiled.source;
+        name = graphical.program.name.trim();
       }
       try {
         const result = await plc.load(code, name);
@@ -277,24 +286,30 @@ export function App() {
       setTags(await plc.tags());
     });
 
-  const content = mode === "ladder" ? ladderText : source;
+  const content = graphical ? graphical.text : source;
   const doc = docs[mode];
   const file = doc.file;
   const setDoc = (m: Mode, state: DocState) => setDocs((d) => ({ ...d, [m]: state }));
 
   /** Shows opened content in the matching editor. */
   function openContent(name: string, text: string, opened: DocState["file"]) {
-    if (isLadderFile(name, text)) {
-      let program: LadderProgram;
-      try {
-        program = parseProgram(text);
-      } catch (e) {
-        addLog(`${name}: ${e instanceof Error ? e.message : String(e)}`, "error");
-        return;
+    const kind = fileMode(name, text);
+    try {
+      if (kind === "ladder") {
+        const program = parseProgram(text);
+        ladder.history.reset(program);
+        setDoc("ladder", { file: opened, saved: opened ? serializeProgram(program) : null });
+      } else if (kind === "fbd") {
+        const program = parseFbdProgram(text);
+        fbd.history.reset(program);
+        setDoc("fbd", { file: opened, saved: opened ? serializeFbdProgram(program) : null });
       }
-      ladderHistory.reset(program);
-      setMode("ladder");
-      setDoc("ladder", { file: opened, saved: opened ? serializeProgram(program) : null });
+    } catch (e) {
+      addLog(`${name}: ${e instanceof Error ? e.message : String(e)}`, "error");
+      return;
+    }
+    if (kind !== "st") {
+      setMode(kind);
     } else {
       setSource(text);
       setMode("st");
@@ -316,7 +331,8 @@ export function App() {
     }
   }
 
-  const suggestedName = () => (mode === "ladder" ? `${ladder.name.trim() || "program"}.lad.json` : `${programName(source)}.st`);
+  const suggestedName = () =>
+    mode === "st" ? `${programName(source)}.st` : `${graphical!.program.name.trim() || "program"}${EXTENSION[mode]}`;
 
   async function saveNative(saveAs: boolean) {
     try {
@@ -334,7 +350,7 @@ export function App() {
       void saveNative(false);
       return;
     }
-    const blob = new Blob([content], { type: mode === "ladder" ? "application/json" : "text/plain" });
+    const blob = new Blob([content], { type: graphical ? "application/json" : "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = suggestedName();
@@ -343,11 +359,13 @@ export function App() {
   }
 
   function pickExample(value: string) {
-    if (value === "ladder:new") {
-      if (!window.confirm(s.confirmNewLadder)) return;
-      ladderHistory.reset(newProgram());
-      setMode("ladder");
-      setDoc("ladder", NO_FILE);
+    if (value === "ladder:new" || value === "fbd:new") {
+      const isLadder = value === "ladder:new";
+      if (!window.confirm(isLadder ? s.confirmNewLadder : s.confirmNewFbd)) return;
+      if (isLadder) ladder.history.reset(newProgram());
+      else fbd.history.reset(newFbdProgram());
+      setMode(isLadder ? "ladder" : "fbd");
+      setDoc(isLadder ? "ladder" : "fbd", NO_FILE);
       return;
     }
     const [kind, name] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)];
@@ -355,9 +373,15 @@ export function App() {
     if (kind === "ladder") {
       const example = LADDER_EXAMPLES.find((x) => x.name === name);
       if (!example) return;
-      ladderHistory.reset(example.create());
+      ladder.history.reset(example.create());
       setMode("ladder");
       setDoc("ladder", NO_FILE);
+    } else if (kind === "fbd") {
+      const example = FBD_EXAMPLES.find((x) => x.name === name);
+      if (!example) return;
+      fbd.history.reset(example.create());
+      setMode("fbd");
+      setDoc("fbd", NO_FILE);
     } else {
       const example = EXAMPLES.find((x) => x.name === name);
       if (!example) return;
@@ -369,8 +393,8 @@ export function App() {
   }
 
   function convertToSt() {
-    if (!window.confirm(s.confirmConvert)) return;
-    setSource(compiled.source);
+    if (!graphical || !window.confirm(s.confirmConvert)) return;
+    setSource(graphical.compiled.source);
     setDoc("st", NO_FILE);
     setMode("st");
   }
@@ -382,12 +406,12 @@ export function App() {
         ? s.inVariables(at.index + 1)
         : s.inProgram;
   const problems: Problem[] =
-    mode === "ladder"
-      ? ladderProblems.map((p) => ({ where: where(p.at), message: p.message }))
+    graphical
+      ? graphical.problems.map((p) => ({ where: where(p.at), message: p.message }))
       : diagnostics.map((d) => ({ where: `${d.line}:${d.column}`, message: d.message }));
   const jump = (index: number) => {
-    if (mode === "ladder") {
-      const p = ladderProblems[index];
+    if (graphical) {
+      const p = graphical.problems[index];
       if (p) setReveal({ at: p.at, seq: Date.now() });
     } else {
       const d = diagnostics[index];
@@ -398,7 +422,7 @@ export function App() {
   const connected = connection === "connected";
   const fileInput = useRef<HTMLInputElement>(null);
   const dirty = doc.saved !== null && doc.saved !== content;
-  const shownTags = mode === "ladder" ? tags.filter((t) => !t.name.startsWith(GENERATED_PREFIX)) : tags;
+  const shownTags = graphical ? tags.filter((t) => !t.name.startsWith(GENERATED_PREFIX)) : tags;
 
   function openAny() {
     if (IN_APP) void openNative();
@@ -488,6 +512,14 @@ export function App() {
               <option value="ladder:new">{s.newLadder}</option>
               {LADDER_EXAMPLES.map((x) => (
                 <option key={x.name} value={`ladder:${x.name}`}>
+                  {x.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={s.examplesFbd}>
+              <option value="fbd:new">{s.newFbd}</option>
+              {FBD_EXAMPLES.map((x) => (
+                <option key={x.name} value={`fbd:${x.name}`}>
                   {x.name}
                 </option>
               ))}
@@ -586,6 +618,10 @@ export function App() {
               LAD · {s.languageLadder}
               {docs.ladder.file && <span className="tab-file">{docs.ladder.file.name}</span>}
             </button>
+            <button role="tab" aria-selected={mode === "fbd"} onClick={() => setMode("fbd")}>
+              FBD · {s.languageFbd}
+              {docs.fbd.file && <span className="tab-file">{docs.fbd.file.name}</span>}
+            </button>
           </div>
           {/* The ST editor stays mounted so its undo history survives tab switches. */}
           <div className="editor-host" hidden={mode !== "st"}>
@@ -600,16 +636,32 @@ export function App() {
           {mode === "ladder" && (
             <LadderEditor
               s={s}
-              program={ladder}
-              onChange={ladderHistory.set}
-              onUndo={ladderHistory.undo}
-              onRedo={ladderHistory.redo}
-              canUndo={ladderHistory.canUndo}
-              canRedo={ladderHistory.canRedo}
+              program={ladder.program}
+              onChange={ladder.history.set}
+              onUndo={ladder.history.undo}
+              onRedo={ladder.history.redo}
+              canUndo={ladder.history.canUndo}
+              canRedo={ladder.history.canRedo}
               values={connected && loaded ? values : null}
-              problems={ladderProblems}
+              problems={ladder.problems}
               reveal={reveal}
-              generated={compiled.source}
+              generated={ladder.compiled.source}
+              onConvertToSt={convertToSt}
+            />
+          )}
+          {mode === "fbd" && (
+            <FbdEditor
+              s={s}
+              program={fbd.program}
+              onChange={fbd.history.set}
+              onUndo={fbd.history.undo}
+              onRedo={fbd.history.redo}
+              canUndo={fbd.history.canUndo}
+              canRedo={fbd.history.canRedo}
+              values={connected && loaded ? values : null}
+              problems={fbd.problems}
+              reveal={reveal}
+              generated={fbd.compiled.source}
               onConvertToSt={convertToSt}
             />
           )}

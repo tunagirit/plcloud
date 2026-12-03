@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`FBD to ST > generates readable code 1`] = `
+"(* Two timers that start each other: a lamp that blinks while Enable is TRUE. *)
+PROGRAM Blinker
+VAR
+    Enable : BOOL := TRUE;
+    Lamp : BOOL;
+    OnTime : TIME := T#500ms;
+    OffTime : TIME := T#500ms;
+    OffTimer : TON;
+    OnTimer : TON;
+END_VAR
+
+    (* Network 1: Off phase *)
+    OffTimer(IN := (Enable AND NOT OnTimer.Q), PT := OffTime);
+    IF OffTimer.Q THEN Lamp := TRUE; END_IF;
+
+    (* Network 2: On phase *)
+    OnTimer(IN := Lamp, PT := OnTime);
+    IF OnTimer.Q THEN Lamp := FALSE; END_IF;
+
+END_PROGRAM
+"
+`;

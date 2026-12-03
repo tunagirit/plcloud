@@ -43,7 +43,7 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 - [ ] 🗂️ Projects with several files, hardware configuration and tag tables
 - [x] 🖥️ Desktop app (Tauri)
 - [x] 🪜 Ladder (LAD) editor with live power flow
-- [ ] 🧩 Function Block Diagram (FBD) editor
+- [x] 🧩 Function Block Diagram (FBD) editor
 - [ ] 🔌 Gateway agent for real hardware
 - [ ] 👥 Multi-user collaboration
 
@@ -67,6 +67,8 @@ npm run dev
 Write your program, press **⬇ Download**, then **▶ Start**. Click a BOOL value in the watch table to toggle it, or type a value and press Enter. **F** forces a value.
 
 For a ladder diagram, open the **LAD** tab (or *Examples → Ladder*). Click a wire, then pick a contact, coil or box from the toolbar, or drag it onto a wire. **⑂ Branch** puts a parallel branch around the selected elements (Shift+click selects several). While the PLC runs, the rungs show the power flow: green where there is power, blue dashed where there is none. Ladder programs are saved as readable `.lad.json` files; see [docs/ladder.md](docs/ladder.md).
+
+The **FBD** tab works the same way with blocks: click an input, then `&`, `≥1`, `=`, a timer or any other block, and it is put on that input. The editor lays the blocks out by itself. **○ Negate** negates an input, **+ Input** adds one to AND/OR/XOR. FBD programs are saved as `.fbd.json`; see [docs/fbd.md](docs/fbd.md).
 
 To use the native simulator instead of the one in the browser, start it and choose *PLCloudSim on this computer*:
 
@@ -101,7 +103,7 @@ Pushing a `v*` tag builds installers for Windows, macOS and Linux on GitHub Acti
              └────── PLCloudSim (Rust): compiler + virtual PLC ───────┘
 ```
 
-The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. Ladder programs are translated to Structured Text in PLCloud (*Show ST* shows the result), so they run on the same compiler and simulator.
+The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. Ladder and FBD programs are translated to Structured Text in PLCloud (*Show ST* shows the result), so they run on the same compiler and simulator.
 
 ### 🤝 Contributing
 
@@ -142,7 +144,7 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 - [ ] 🗂️ Birden çok dosyalı projeler, donanım konfigürasyonu ve tag tabloları
 - [x] 🖥️ Masaüstü uygulaması (Tauri)
 - [x] 🪜 Canlı enerji akışı gösteren Ladder (LAD) editörü
-- [ ] 🧩 Function Block Diagram (FBD) editörü
+- [x] 🧩 Function Block Diagram (FBD) editörü
 - [ ] 🔌 Gerçek donanım için gateway ajanı
 - [ ] 👥 Çok kullanıcılı ortak çalışma
 
@@ -167,6 +169,8 @@ Programınızı yazın, **⬇ Yükle**'ye ve ardından **▶ Başlat**'a basın.
 
 Ladder diyagramı için **LAD** sekmesini açın (ya da *Örnekler → Ladder*). Bir tele tıklayın, ardından araç çubuğundan bir kontak, bobin veya kutu seçin ya da onu bir telin üzerine sürükleyin. **⑂ Dal** seçili elemanların etrafına paralel bir dal ekler (Shift+tık ile birden fazla eleman seçilir). PLC çalışırken network'ler enerji akışını gösterir: enerji olan yerler yeşil, olmayan yerler mavi kesikli çizgidir. Ladder programları okunabilir `.lad.json` dosyaları olarak kaydedilir; ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında.
 
+**FBD** sekmesi bloklarla aynı şekilde çalışır: bir girişe tıklayın, ardından `&`, `≥1`, `=`, bir zamanlayıcı ya da başka bir blok seçin; blok o girişe yerleşir. Blokları editör kendisi yerleştirir. **○ Tersle** bir girişi tersler, **+ Giriş** AND/OR/XOR'a giriş ekler. FBD programları `.fbd.json` olarak kaydedilir; ayrıntılar [docs/fbd.md](docs/fbd.md) dosyasında.
+
 Tarayıcıdaki yerine yerel simülatörü kullanmak için onu başlatın ve *Bu bilgisayardaki PLCloudSim* seçeneğini seçin:
 
 ```bash
@@ -187,7 +191,7 @@ npm run tauri build    # kurulum dosyaları src-tauri/target/release/bundle/ iç
 
 Bir `v*` etiketi gönderildiğinde GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derleyip taslak bir sürüme ekler. Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
 
-Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder programları PLCloud içinde Structured Text'e çevrilir (*ST'yi göster* ile sonucu görebilirsiniz), böylece aynı derleyici ve simülatörde çalışır.
+Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder ve FBD programları PLCloud içinde Structured Text'e çevrilir (*ST'yi göster* ile sonucu görebilirsiniz), böylece aynı derleyici ve simülatörde çalışır.
 
 ### 🤝 Katkıda Bulunma
 

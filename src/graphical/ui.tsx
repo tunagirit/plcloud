@@ -1,0 +1,278 @@
+// Parts shared by the ladder and FBD editors.
+
+import { type CSSProperties, type InputHTMLAttributes, type RefObject, useEffect, useRef } from "react";
+import type { Strings } from "../i18n/strings";
+import type { GraphicalProgram, Location, Problem } from "./codegen";
+
+export function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+}
+
+/** Problems by element id, `net:<index>`, `var:<index>` and `program`. */
+export function groupProblems(problems: Problem[]): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  const key = (at: Location) =>
+    at.kind === "element" ? at.id : at.kind === "network" ? `net:${at.network}` : at.kind === "variable" ? `var:${at.index}` : "program";
+  const add = (k: string, message: string) => map.set(k, [...(map.get(k) ?? []), message]);
+  for (const p of problems) {
+    add(key(p.at), p.message);
+    if (p.at.kind === "element") add(`net:${p.at.network}`, p.message);
+  }
+  return map;
+}
+
+/** Delete, Escape, Ctrl+Z / Ctrl+Y (Cmd on macOS) outside text fields. */
+export function useEditorKeys(
+  root: RefObject<HTMLElement | null>,
+  handlers: { onDelete(): void; onEscape(): void; onUndo(): void; onRedo(): void },
+) {
+  const current = useRef(handlers);
+  current.current = handlers;
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        current.current.onDelete();
+      } else if (e.key === "Escape") {
+        current.current.onEscape();
+      } else if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) current.current.onRedo();
+        else current.current.onUndo();
+      } else if (mod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        current.current.onRedo();
+      }
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  }, [root]);
+}
+
+export function NetworkHeader({
+  s,
+  index,
+  count,
+  title,
+  comment,
+  problem,
+  onChange,
+  onMove,
+  onDelete,
+}: {
+  s: Strings;
+  index: number;
+  count: number;
+  title: string;
+  comment: string;
+  problem: string[] | undefined;
+  onChange(change: { title?: string; comment?: string }, merge?: string): void;
+  onMove(direction: -1 | 1): void;
+  onDelete(): void;
+}) {
+  return (
+    <>
+      <header className="ld-network-header">
+        <span className="ld-network-number" title={problem?.join("\n")}>
+          {problem ? "⚠ " : ""}
+          {s.network} {index + 1}
+        </span>
+        <input
+          className="ld-network-title"
+          placeholder={s.titlePlaceholder}
+          value={title}
+          onChange={(e) => onChange({ title: e.target.value }, "title")}
+        />
+        <button className="small" disabled={index === 0} onClick={() => onMove(-1)} title={s.moveUp} aria-label={s.moveUp}>
+          ↑
+        </button>
+        <button className="small" disabled={index === count - 1} onClick={() => onMove(1)} title={s.moveDown} aria-label={s.moveDown}>
+          ↓
+        </button>
+        <button className="small" onClick={onDelete} title={s.deleteNetwork} aria-label={s.deleteNetwork}>
+          ✕
+        </button>
+      </header>
+      <input
+        className="ld-network-comment"
+        placeholder={s.commentPlaceholder}
+        value={comment}
+        onChange={(e) => onChange({ comment: e.target.value }, "comment")}
+      />
+    </>
+  );
+}
+
+export function StPanel({ s, source, onConvert }: { s: Strings; source: string; onConvert(): void }) {
+  return (
+    <aside className="ld-st">
+      <header>
+        <span>{s.generatedSt}</span>
+        <button className="small" onClick={onConvert}>
+          {s.convertToSt}
+        </button>
+      </header>
+      <pre>{source}</pre>
+    </aside>
+  );
+}
+
+// ─── Program header and variable table ──────────────────────────────────────
+
+const TYPES = [
+  "BOOL", "INT", "DINT", "REAL", "LREAL", "TIME", "SINT", "LINT", "UINT", "UDINT", "BYTE", "WORD", "DWORD", "STRING",
+  "TON", "TOF", "TP", "CTU", "CTD", "CTUD", "R_TRIG", "F_TRIG", "SR", "RS",
+];
+
+export function ProgramHeader<P extends GraphicalProgram>({
+  s,
+  program,
+  onChange,
+  problems,
+  missing,
+  onDeclare,
+}: {
+  s: Strings;
+  program: P;
+  onChange(program: P, merge?: string): void;
+  problems: Map<string, string[]>;
+  missing: number;
+  onDeclare(): void;
+}) {
+  const setVar = (index: number, field: "name" | "type" | "initial" | "comment", value: string) => {
+    const variables = program.variables.slice();
+    variables[index] = { ...variables[index], [field]: value };
+    onChange({ ...program, variables }, `var:${index}:${field}`);
+  };
+  const programProblem = problems.get("program");
+  return (
+    <section className="ld-program">
+      <div className="ld-program-row">
+        <label>
+          {s.programLabel}
+          <input
+            className={`ld-program-name${programProblem ? " invalid" : ""}`}
+            value={program.name}
+            title={programProblem?.join("\n")}
+            onChange={(e) => onChange({ ...program, name: e.target.value }, "name")}
+          />
+        </label>
+        <input
+          className="ld-program-comment"
+          placeholder={s.commentPlaceholder}
+          value={program.comment}
+          onChange={(e) => onChange({ ...program, comment: e.target.value }, "comment")}
+        />
+      </div>
+      <details className="ld-vars" open>
+        <summary>
+          {s.variables} <span className="ld-count">({program.variables.length})</span>
+        </summary>
+        <datalist id="ld-types">
+          {TYPES.map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
+        <table>
+          <thead>
+            <tr>
+              <th>{s.name}</th>
+              <th>{s.type}</th>
+              <th>{s.initialValue}</th>
+              <th>{s.comment}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {program.variables.map((v, i) => {
+              const problem = problems.get(`var:${i}`);
+              return (
+                <tr key={i} data-variable={i} className={problem ? "invalid" : undefined} title={problem?.join("\n")}>
+                  <td>
+                    <input aria-label={s.name} value={v.name} onChange={(e) => setVar(i, "name", e.target.value)} />
+                  </td>
+                  <td>
+                    <input aria-label={s.type} list="ld-types" value={v.type} onChange={(e) => setVar(i, "type", e.target.value)} />
+                  </td>
+                  <td>
+                    <input aria-label={s.initialValue} value={v.initial} onChange={(e) => setVar(i, "initial", e.target.value)} />
+                  </td>
+                  <td>
+                    <input aria-label={s.comment} value={v.comment} onChange={(e) => setVar(i, "comment", e.target.value)} />
+                  </td>
+                  <td>
+                    <button
+                      className="small"
+                      title={s.deleteVariable}
+                      aria-label={s.deleteVariable}
+                      onClick={() => onChange({ ...program, variables: program.variables.filter((_, k) => k !== i) })}
+                    >
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <div className="ld-vars-actions">
+          <button
+            className="small"
+            onClick={() =>
+              onChange({ ...program, variables: [...program.variables, { name: "", type: "BOOL", initial: "", comment: "" }] })
+            }
+          >
+            {s.addVariable}
+          </button>
+          {missing > 0 && (
+            <button className="small primary" onClick={onDeclare}>
+              {s.declareMissing(missing)}
+            </button>
+          )}
+        </div>
+      </details>
+    </section>
+  );
+}
+
+export function OperandInput({
+  value,
+  onChange,
+  autoFocus,
+  className,
+  style,
+  placeholder = "??",
+  label,
+  ...events
+}: {
+  value: string;
+  onChange(v: string): void;
+  autoFocus?: boolean;
+  className: string;
+  style?: CSSProperties;
+  placeholder?: string;
+  label?: string;
+} & Pick<InputHTMLAttributes<HTMLInputElement>, "onFocus" | "onDragOver" | "onDragLeave" | "onDrop">) {
+  return (
+    <input
+      {...events}
+      className={`${className}${value.trim() ? "" : " empty"}`}
+      style={style}
+      value={value}
+      placeholder={placeholder}
+      aria-label={label ?? "operand"}
+      list="ld-operands"
+      spellCheck={false}
+      autoFocus={autoFocus}
+      draggable={false}
+      onDragStart={(e) => e.preventDefault()}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+

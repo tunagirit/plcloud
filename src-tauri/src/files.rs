@@ -30,7 +30,7 @@ impl AllowedFiles {
     }
 }
 
-const FILTER_NAME: &str = "PLC programs (ST, ladder)";
+const FILTER_NAME: &str = "PLC programs (ST, LAD, FBD)";
 const EXTENSIONS: &[&str] = &["st", "scl", "txt", "json"];
 
 #[derive(Serialize)]

@@ -1000,3 +1000,158 @@ button.bool.on {
   font-size: 12.5px;
   margin: 4px 2px;
 }
+
+/* ─── FBD editor ─────────────────────────────────────────────────────────── */
+
+.fbd-tool {
+  line-height: 1;
+  padding: 3px 4px;
+}
+
+.fbd-tool-box {
+  display: inline-block;
+  min-width: 30px;
+  padding: 2px 4px;
+  border: 1.5px solid var(--text);
+  border-radius: 3px;
+  font: 700 12px system-ui, sans-serif;
+  text-align: center;
+}
+
+.fbd-area {
+  min-height: 70px;
+  border-radius: 4px;
+}
+
+.fbd-area.selected {
+  background: var(--selection);
+}
+
+.fbd-area.drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.fbd-empty {
+  position: absolute;
+  left: 14px;
+  top: 24px;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.fbd-box {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.fbd-box.on {
+  stroke: var(--power);
+  stroke-width: 2.5;
+}
+
+.fbd-title {
+  fill: var(--text);
+  font: 700 13px system-ui, sans-serif;
+}
+
+.fbd-negation {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.wire.value {
+  stroke: var(--wire);
+}
+
+.fbd-block {
+  position: absolute;
+  cursor: grab;
+  border-radius: 3px;
+  outline: 1px solid transparent;
+  outline-offset: 2px;
+}
+
+.fbd-block:hover {
+  outline-color: var(--border);
+}
+
+.fbd-block.selected {
+  background: var(--selection);
+  outline: 2px solid var(--accent);
+}
+
+.fbd-block.invalid {
+  outline: 1px dashed var(--fault);
+}
+
+.fbd-pin-hit {
+  position: absolute;
+  height: 18px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.fbd-pin-hit:hover,
+.fbd-pin-hit.selected,
+.fbd-pin-hit.drag-over {
+  background: var(--accent);
+  opacity: 0.45;
+}
+
+.ld-scroll .fbd-operand,
+.ld-scroll .fbd-label {
+  position: absolute;
+  height: 22px;
+  font: 12.5px ui-monospace, Menlo, monospace;
+  padding: 1px 4px;
+  color: var(--syntax-local);
+  border-color: transparent;
+  background: transparent;
+}
+
+.ld-scroll .fbd-operand {
+  text-align: right;
+}
+
+.ld-scroll .fbd-operand.fbd-output {
+  text-align: left;
+}
+
+.ld-scroll .fbd-label {
+  text-align: center;
+}
+
+.ld-scroll .fbd-instance {
+  font-weight: 600;
+}
+
+.ld-scroll .fbd-operand:hover,
+.ld-scroll .fbd-operand:focus,
+.ld-scroll .fbd-label:hover,
+.ld-scroll .fbd-label:focus {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.ld-scroll .fbd-operand.selected {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.ld-scroll .fbd-operand.drag-over {
+  border-color: var(--accent);
+  background: var(--selection);
+}
+
+.ld-scroll .fbd-operand.empty:not(.fbd-output),
+.ld-scroll .fbd-label.empty {
+  border-color: color-mix(in srgb, var(--fault) 45%, transparent);
+}
+
+.ld-scroll .fbd-operand.empty[placeholder=""] {
+  border-color: transparent;
+}
