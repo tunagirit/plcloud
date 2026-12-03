@@ -564,6 +564,24 @@ const NetworkView = memo(function NetworkView(props: NetworkViewProps) {
 
   const height = layout.height + 6;
 
+  /** The gap nearest to the pointer: on the same wire first, then left or right of it. */
+  const nearestGap = (e: DragEvent): Gap | null => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - box.left;
+    const y = e.clientY - box.top;
+    let best: Gap | null = null;
+    let score = Infinity;
+    for (const g of layout.gaps) {
+      const gx = Math.max(g.x, Math.min(x, g.x + g.w));
+      const d = Math.abs(x - gx) + 3 * Math.abs(y - (g.y + WIRE_Y));
+      if (d < score) {
+        score = d;
+        best = g;
+      }
+    }
+    return best;
+  };
+
   return (
     <section className={`ld-network${problem ? " has-problem" : ""}`} data-network={index}>
       <NetworkHeader
@@ -578,10 +596,26 @@ const NetworkView = memo(function NetworkView(props: NetworkViewProps) {
         onDelete={props.onDelete}
       />
       <div
-        className="ld-rung"
+        className={`ld-rung${dragOver ? " dragging" : ""}`}
         style={{ width: layout.width + 20, height }}
         onClick={(e) => {
           if (e.target === e.currentTarget) props.onSelect({ kind: "gap", net: index, path: [], index: network.elements.length });
+        }}
+        // Anywhere on the rung: the nearest place an element can go.
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(DRAG_TEMPLATE) && !e.dataTransfer.types.includes(DRAG_MOVE)) return;
+          e.preventDefault();
+          const gap = nearestGap(e);
+          const key = gap ? `${gap.path.join(".")}:${gap.index}` : null;
+          setDragOver((k) => (k === key ? k : key));
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(null);
+        }}
+        onDrop={(e) => {
+          const gap = nearestGap(e);
+          setDragOver(null);
+          if (gap) props.onDrop(e, gap);
         }}
       >
         <svg className="ld-wires" width={layout.width + 20} height={height} aria-hidden>
@@ -599,17 +633,6 @@ const NetworkView = memo(function NetworkView(props: NetworkViewProps) {
               className={`ld-gap${selected ? " selected" : ""}${dragOver === key ? " drag-over" : ""}`}
               style={{ left: gap.x, top: gap.y + WIRE_Y - 12, width: gap.w }}
               onClick={() => props.onSelect({ kind: "gap", net: index, path: gap.path, index: gap.index })}
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes(DRAG_TEMPLATE) || e.dataTransfer.types.includes(DRAG_MOVE)) {
-                  e.preventDefault();
-                  setDragOver(key);
-                }
-              }}
-              onDragLeave={() => setDragOver((k) => (k === key ? null : k))}
-              onDrop={(e) => {
-                setDragOver(null);
-                props.onDrop(e, gap);
-              }}
             />
           );
         })}
