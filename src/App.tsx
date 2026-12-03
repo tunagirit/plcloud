@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Editor, type EditorDiagnostic } from "./editor/Editor";
+import { Editor, type EditorCommand, type EditorDiagnostic } from "./editor/Editor";
 import { WatchTable } from "./components/WatchTable";
 import { BottomPanel, type LogEntry, type Problem } from "./components/BottomPanel";
 import { PlcSim, RpcError } from "./sim/plcsim";
@@ -44,6 +44,11 @@ import {
 import { ProjectTree, type Selected, kindName } from "./project/ProjectTree";
 import { TagTable } from "./project/TagTable";
 import { useProject } from "./project/useProject";
+import { type Menu, MenuBar } from "./shell/MenuBar";
+import { Splitter } from "./shell/Splitter";
+import { StartScreen } from "./shell/StartScreen";
+import { type CardTab, type InsertItem, TaskCard } from "./shell/TaskCard";
+import type { Template } from "./ladder/model";
 
 const STORAGE_KEY = "plcloud.project";
 
@@ -137,16 +142,73 @@ function describe(s: Strings, compiled: CompiledProject, project: Project, p: Pr
   return name;
 }
 
+const VERSION = __APP_VERSION__;
+const DOCS_URL = "https://github.com/tunagirit/plcloud#readme";
+const ISSUES_URL = "https://github.com/tunagirit/plcloud/issues";
+
+interface Layout {
+  tree: number;
+  card: number;
+  bottom: number;
+  showTree: boolean;
+  showCard: boolean;
+  showBottom: boolean;
+}
+
+const DEFAULT_LAYOUT: Layout = { tree: 210, card: 330, bottom: 170, showTree: true, showCard: true, showBottom: true };
+
+function initialLayout(): Layout {
+  try {
+    return { ...DEFAULT_LAYOUT, ...(JSON.parse(load("plcloud.layout", "{}")) as Partial<Layout>) };
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
+
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/** A short description of an example for its card. */
+function exampleDescription(p: Project): string {
+  if (p.comment) return p.comment;
+  const main = p.blocks[0];
+  if (!main) return "";
+  if (main.language !== "st") return main.program.comment;
+  return /\(\*\s*([^*]+?)\s*\*\)/.exec(main.source)?.[1] ?? "";
+}
+
+const shortcut = (key: string) => (typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? `⌘${key}` : `Ctrl+${key}`);
+
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const s = STRINGS[lang];
   const ps = useProject(initialProject);
   const project = ps.project;
-  const [selected, setSelected] = useState<Selected>(() => {
+  const [selected, setSelected] = useState<Selected | null>(() => {
     const index = Number(load("plcloud.selected", "-1"));
     const blocks = ps.project.blocks;
     return blocks[index]?.id ?? blocks.find((b) => blockInfo(b).kind === "program")?.id ?? blocks[0]?.id ?? "tags";
   });
+  /** Open editor tabs: block ids and "tags". */
+  const [tabs, setTabs] = useState<Selected[]>(() => {
+    const blocks = ps.project.blocks;
+    let saved: number[] = [];
+    try {
+      saved = JSON.parse(load("plcloud.tabs", "[]")) as number[];
+    } catch {
+      // ignore
+    }
+    const ids = saved.map((i) => (i === -1 ? "tags" : blocks[i]?.id)).filter((x): x is string => !!x);
+    return [...new Set(selected ? [...ids, selected] : ids)];
+  });
+  const [layout, setLayout] = useState<Layout>(initialLayout);
+  const [cardTab, setCardTab] = useState<CardTab>("instructions");
+  const [portal, setPortal] = useState(() => load("plcloud.startScreen", "on") !== "off");
+  const [showAtStartup, setShowAtStartup] = useState(() => load("plcloud.startScreen", "on") !== "off");
+  const [ladderInsert, setLadderInsert] = useState<{ template: Template; seq: number }>();
+  const [fbdInsert, setFbdInsert] = useState<{ type: string; seq: number }>();
+  const [editorCommand, setEditorCommand] = useState<EditorCommand>();
+  const [addRequest, setAddRequest] = useState(0);
+  const [bottomTab, setBottomTab] = useState<{ tab: "problems" | "output"; seq: number }>();
   const [simModule, setSimModule] = useState<SimModule | null>(null);
   const [diagnosed, setDiagnosed] = useState<ProjectProblem[]>([]);
   const [reveal, setReveal] = useState<{ block: string; at: Location; seq: number }>();
@@ -202,7 +264,11 @@ export function App() {
   useEffect(() => {
     const index = project.blocks.findIndex((b) => b.id === selected);
     store("plcloud.selected", String(index));
-  }, [selected, project.blocks]);
+    const open = tabs.map((id) => (id === "tags" ? -1 : project.blocks.findIndex((b) => b.id === id))).filter((i) => i >= -1);
+    store("plcloud.tabs", JSON.stringify(open));
+  }, [selected, tabs, project.blocks]);
+
+  useEffect(() => store("plcloud.layout", JSON.stringify(layout)), [layout]);
 
   // The compiler's own check of the whole project, a moment after the last edit.
   useEffect(() => {
@@ -418,7 +484,22 @@ export function App() {
 
   function select(next: Selected) {
     setSelected(next);
+    setTabs((open) => (open.includes(next) ? open : [...open, next]));
     setReveal(undefined);
+  }
+
+  /** After the project was replaced: only its program is open. */
+  function openOnly(next: Selected) {
+    setTabs([next]);
+    setSelected(next);
+    setReveal(undefined);
+  }
+
+  function closeTab(id: Selected) {
+    const at = tabs.indexOf(id);
+    const rest = tabs.filter((x) => x !== id);
+    setTabs(rest);
+    if (selected === id) setSelected(rest[Math.min(at, rest.length - 1)] ?? null);
   }
 
   // ─── Files ──────────────────────────────────────────────────────────────
@@ -437,7 +518,8 @@ export function App() {
     if ("project" in result) {
       ps.reset(result.project);
       const main = result.project.blocks.find((b) => blockInfo(b).kind === "program") ?? result.project.blocks[0];
-      select(main?.id ?? "tags");
+      openOnly(main?.id ?? "tags");
+      setPortal(false);
       setDoc({ file: opened, saved: opened ? serializeProject(result.project) : null });
       addLog(s.openedFile(name));
       return;
@@ -446,6 +528,7 @@ export function App() {
     const added = result.block;
     ps.update((p) => ({ ...p, blocks: [...p.blocks, added] }));
     select(added.id);
+    setPortal(false);
     addLog(s.importedBlock(name));
   }
 
@@ -510,26 +593,33 @@ export function App() {
     }
   }
 
-  function pickExample(value: string) {
-    if (!window.confirm(s.confirmReplaceProject)) return;
-    let next: Project | undefined;
-    if (value.startsWith("new:")) {
-      const language = value.slice(4) as "st" | "ladder" | "fbd";
-      next = newProject("Project", createProjectBlock(language, "program", "Main"));
-    } else {
-      next = PROJECT_EXAMPLES[Number(value.slice("example:".length))]?.create();
-    }
-    if (!next) return;
+  function replaceProject(next: Project) {
     ps.reset(next);
-    select(next.blocks.find((b) => blockInfo(b).kind === "program")?.id ?? next.blocks[0]?.id ?? "tags");
+    openOnly(next.blocks.find((b) => blockInfo(b).kind === "program")?.id ?? next.blocks[0]?.id ?? "tags");
     setDoc(NO_FILE);
+    setPortal(false);
+  }
+
+  /** Asks before throwing away a project with unsaved changes. */
+  const mayReplace = () => !dirty || window.confirm(s.confirmReplaceProject);
+
+  function createProject(name: string, language: "st" | "ladder" | "fbd") {
+    if (!mayReplace()) return;
+    replaceProject(newProject(name, createProjectBlock(language, "program", "Main")));
+  }
+
+  function openExample(index: number) {
+    const next = PROJECT_EXAMPLES[index]?.create();
+    if (!next || !mayReplace()) return;
+    replaceProject(next);
   }
 
   function convertToSt() {
     if (!block || block.language === "st" || !compiledBlock?.compiled || !window.confirm(s.confirmConvert)) return;
     const replacement = stBlock(compiledBlock.compiled.source);
     ps.update((p) => ({ ...p, blocks: p.blocks.map((b) => (b.id === block.id ? replacement : b)) }));
-    select(replacement.id);
+    setTabs((open) => open.map((id) => (id === block.id ? replacement.id : id)));
+    setSelected(replacement.id);
   }
 
   // ─── Problems ───────────────────────────────────────────────────────────
@@ -540,16 +630,20 @@ export function App() {
     if (!p) return;
     const at = p.at;
     if (at.kind === "tag") {
-      setSelected("tags");
+      select("tags");
       setTagReveal({ index: at.index, seq: Date.now() });
     } else if (at.kind === "block") {
-      setSelected(at.block);
+      select(at.block);
       if (at.at) setReveal({ block: at.block, at: at.at, seq: Date.now() });
       else if (at.from !== undefined) setJumpTo({ offset: at.from, seq: Date.now() });
     }
   };
 
   const fileInput = useRef<HTMLInputElement>(null);
+  const exampleCards = useMemo(
+    () => PROJECT_EXAMPLES.map((x) => ({ name: x.name, group: x.group, description: exampleDescription(x.create()) })),
+    [],
+  );
   const shownTags = tags.filter((t) => !isGeneratedTag(t.name, GENERATED_PREFIX));
 
   function openAny() {
@@ -583,100 +677,206 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  function changeTarget(next: Target) {
+    setTarget(next);
+    store("plcloud.target", next);
+    // A new target means a different PLC: drop the old connection.
+    generation.current++;
+    sim.current?.close();
+    sim.current = null;
+    setConnection("disconnected");
+    if (next !== "local") void connect(next, url);
+  }
+
+  // ─── Editing from outside the editors (menu bar, task card) ─────────────
+
+  const undoBlock = () => {
+    if (!block) return;
+    if (block.language === "st") setEditorCommand({ kind: "undo", seq: Date.now() });
+    else ps.undo(block.id);
+  };
+  const redoBlock = () => {
+    if (!block) return;
+    if (block.language === "st") setEditorCommand({ kind: "redo", seq: Date.now() });
+    else ps.redo(block.id);
+  };
+
+  function insertItem(item: InsertItem) {
+    if (!block || item.language !== block.language) return;
+    if (item.language === "ladder") setLadderInsert({ template: item.template, seq: Date.now() });
+    else if (item.language === "fbd") setFbdInsert({ type: item.type, seq: Date.now() });
+    else setEditorCommand({ kind: "insert", text: item.text, seq: Date.now() });
+  }
+
+  // ─── Panels ─────────────────────────────────────────────────────────────
+
+  const resizeBase = useRef<number | null>(null);
+  const resize = (key: "tree" | "card" | "bottom", delta: number, done: boolean) => {
+    if (resizeBase.current === null) resizeBase.current = layout[key];
+    const base = resizeBase.current;
+    const value =
+      key === "tree" ? clamp(base + delta, 140, 480) : key === "card" ? clamp(base - delta, 220, 640) : clamp(base - delta, 80, 520);
+    setLayout((l) => ({ ...l, [key]: value }));
+    if (done) resizeBase.current = null;
+  };
+  const toggle = (key: "showTree" | "showCard" | "showBottom") => setLayout((l) => ({ ...l, [key]: !l[key] }));
+
+  const columns = [
+    layout.showTree ? `${layout.tree}px 5px` : "",
+    "minmax(0, 1fr)",
+    layout.showCard ? `5px ${layout.card}px` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const rows = `auto auto minmax(0, 1fr) ${layout.showBottom ? `5px ${layout.bottom}px ` : ""}auto`;
+
+  const languageName = (l: "st" | "ladder" | "fbd") => (l === "st" ? s.languageSt : l === "ladder" ? s.languageLadder : s.languageFbd);
+  const targetName = target === "app" ? s.targetApp : target === "browser" ? s.targetBrowser : s.targetLocal;
+  const forcedCount = shownTags.filter((x) => x.forced).length;
+
+  const menus: Menu[] = [
+    {
+      label: s.menuProject,
+      items: [
+        { label: s.newProjectMenu, action: () => setPortal(true) },
+        { label: s.openMenu, shortcut: shortcut("O"), action: openAny },
+        { label: s.save, shortcut: shortcut("S"), action: saveFile },
+        ...(IN_APP ? [{ label: s.saveAs, shortcut: shortcut("Shift+S"), action: () => void saveNative(true) }] : []),
+        "separator",
+        { label: s.addBlockMenu, action: () => {
+          setLayout((l) => ({ ...l, showTree: true }));
+          setAddRequest(Date.now());
+        } },
+        { label: s.exportBlockMenu, disabled: !block, action: () => block && void exportSelected(block.id) },
+        "separator",
+        { label: s.portalView, action: () => setPortal(true) },
+      ],
+    },
+    {
+      label: s.menuEdit,
+      items: [
+        { label: s.undo, shortcut: shortcut("Z"), disabled: !block || (block.language !== "st" && !ps.canUndo(block.id)), action: undoBlock },
+        { label: s.redo, shortcut: shortcut("Y"), disabled: !block || (block.language !== "st" && !ps.canRedo(block.id)), action: redoBlock },
+        "separator",
+        { label: s.convertMenu, disabled: !block || block.language === "st", action: convertToSt },
+      ],
+    },
+    {
+      label: s.menuView,
+      items: [
+        { label: s.viewTree, checked: layout.showTree, action: () => toggle("showTree") },
+        { label: s.viewTaskCard, checked: layout.showCard, action: () => toggle("showCard") },
+        { label: s.viewBottom, checked: layout.showBottom, action: () => toggle("showBottom") },
+        "separator",
+        { label: s.instructions, action: () => {
+          setLayout((l) => ({ ...l, showCard: true }));
+          setCardTab("instructions");
+        } },
+        { label: s.watch, action: () => {
+          setLayout((l) => ({ ...l, showCard: true }));
+          setCardTab("watch");
+        } },
+        "separator",
+        { label: s.languageMenu, action: () => setLang(lang === "en" ? "tr" : "en") },
+        { label: s.portalView, action: () => setPortal(true) },
+      ],
+    },
+    {
+      label: s.menuOnline,
+      items: [
+        ...((IN_APP ? ["app", "browser", "local"] : ["browser", "local"]) as Target[]).map((x) => ({
+          label: x === "app" ? s.targetApp : x === "browser" ? s.targetBrowser : s.targetLocal,
+          checked: target === x ? ("radio" as const) : false,
+          action: () => changeTarget(x),
+        })),
+        "separator",
+        connected
+          ? { label: s.disconnect, action: () => sim.current?.close() }
+          : { label: s.connect, disabled: connection === "connecting", action: () => void connect(target, url) },
+        "separator",
+        { label: s.download, disabled: !connected, action: download },
+        { label: s.start, disabled: !connected || !loaded || plcState === "RUN", action: start },
+        { label: s.stop, disabled: !connected || plcState !== "RUN", action: stop },
+      ],
+    },
+    {
+      label: s.menuHelp,
+      items: [
+        { label: s.documentation, action: () => window.open(DOCS_URL, "_blank", "noopener") },
+        { label: s.reportIssue, action: () => window.open(ISSUES_URL, "_blank", "noopener") },
+        "separator",
+        { label: s.about, action: () => window.alert(s.aboutText(VERSION)) },
+      ],
+    },
+  ];
+
+  const tabLabel = (id: Selected) => {
+    if (id === "tags") return { badge: "TAG", cls: "tags", name: s.plcTags, lang: "" };
+    const b = project.blocks.find((x) => x.id === id);
+    const i = b ? blockInfo(b) : null;
+    const short = i?.kind === "program" ? "PRG" : i?.kind === "function_block" ? "FB" : i?.kind === "function" ? "FC" : "ST";
+    return { badge: short, cls: i?.kind ?? "st", name: i?.name || "?", lang: b ? (b.language === "ladder" ? "LAD" : b.language.toUpperCase()) : "" };
+  };
+
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo" aria-hidden>
-            ☁️
-          </span>
-          <strong>PLCloud</strong>
-          <span className="tagline">{IN_APP ? s.taglineApp : s.tagline}</span>
-        </div>
-        <div className="file-actions">
-          {file && (
-            <span className="file-name" title={file.path}>
-              {dirty ? "● " : ""}
-              {file.name}
+    <>
+    <div className="app" style={{ gridTemplateRows: rows }} inert={portal}>
+      <MenuBar
+        menus={menus}
+        start={
+          <div className="brand">
+            <span className="logo" aria-hidden>
+              ☁️
             </span>
-          )}
-          <button onClick={openAny} title="Ctrl+O">
-            {s.open}
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json,.st,.scl,.txt"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) openFile(file);
-              e.target.value = "";
-            }}
-          />
-          <button onClick={saveFile} title="Ctrl+S">
-            {s.save}
-          </button>
-          {IN_APP && (
-            <button onClick={() => void saveNative(true)} title="Ctrl+Shift+S">
-              {s.saveAs}
+            <strong>PLCloud</strong>
+          </div>
+        }
+        end={
+          <div className="menubar-end">
+            <span className="tagline">{IN_APP ? s.taglineApp : s.tagline}</span>
+            <button
+              className="lang small"
+              onClick={() => setLang(lang === "en" ? "tr" : "en")}
+              title={lang === "en" ? "Türkçe" : "English"}
+            >
+              {lang === "en" ? "TR" : "EN"}
             </button>
-          )}
-          <select aria-label={s.examples} value="" onChange={(e) => pickExample(e.target.value)}>
-            <option value="" disabled>
-              {s.examples}
-            </option>
-            <optgroup label={s.project}>
-              <option value="new:ladder">{s.newProjectIn("LAD")}</option>
-              <option value="new:fbd">{s.newProjectIn("FBD")}</option>
-              <option value="new:st">{s.newProjectIn("ST")}</option>
-            </optgroup>
-            {(
-              [
-                ["project", s.examplesProjects],
-                ["st", s.examplesSt],
-                ["ladder", s.examplesLadder],
-                ["fbd", s.examplesFbd],
-              ] as const
-            ).map(([group, label]) => (
-              <optgroup key={group} label={label}>
-                {PROJECT_EXAMPLES.map((x, i) =>
-                  x.group === group ? (
-                    <option key={i} value={`example:${i}`}>
-                      {x.name}
-                    </option>
-                  ) : null,
-                )}
-              </optgroup>
-            ))}
-          </select>
-          <button
-            className="lang"
-            onClick={() => setLang(lang === "en" ? "tr" : "en")}
-            title={lang === "en" ? "Türkçe" : "English"}
-          >
-            {lang === "en" ? "TR" : "EN"}
-          </button>
-        </div>
-      </header>
+          </div>
+        }
+      />
 
       <nav className="toolbar">
+        <button className="icon" onClick={() => setPortal(true)} title={s.newProjectMenu} aria-label={s.newProjectMenu}>
+          🗋
+        </button>
+        <button className="icon" onClick={openAny} title={`${s.open} (${shortcut("O")})`} aria-label={s.open}>
+          📂
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,.st,.scl,.txt"
+          hidden
+          onChange={(e) => {
+            const picked = e.target.files?.[0];
+            if (picked) openFile(picked);
+            e.target.value = "";
+          }}
+        />
+        <button className="icon" onClick={saveFile} title={`${s.save} (${shortcut("S")})`} aria-label={s.save}>
+          💾
+        </button>
+        <span className="sep" />
+        <button className="icon" disabled={!block || (block.language !== "st" && !ps.canUndo(block.id))} onClick={undoBlock} title={`${s.undo} (${shortcut("Z")})`} aria-label={s.undo}>
+          ↶
+        </button>
+        <button className="icon" disabled={!block || (block.language !== "st" && !ps.canRedo(block.id))} onClick={redoBlock} title={`${s.redo} (${shortcut("Y")})`} aria-label={s.redo}>
+          ↷
+        </button>
+        <span className="sep" />
         <label className="target">
           {s.target}
-          <select
-            value={target}
-            onChange={(e) => {
-              const t = e.target.value as Target;
-              setTarget(t);
-              store("plcloud.target", t);
-              // A new target means a different PLC: drop the old connection.
-              generation.current++;
-              sim.current?.close();
-              sim.current = null;
-              setConnection("disconnected");
-              if (t !== "local") void connect(t, url);
-            }}
-          >
+          <select value={target} onChange={(e) => changeTarget(e.target.value as Target)}>
             {IN_APP && <option value="app">{s.targetApp}</option>}
             <option value="browser">{s.targetBrowser}</option>
             <option value="local">{s.targetLocal}</option>
@@ -694,13 +894,7 @@ export function App() {
           />
         )}
         {connected ? (
-          <button
-            onClick={() => {
-              sim.current?.close();
-            }}
-          >
-            {s.disconnect}
-          </button>
+          <button onClick={() => sim.current?.close()}>{s.disconnect}</button>
         ) : (
           <button disabled={connection === "connecting"} onClick={() => void connect(target, url)}>
             {connection === "connecting" ? s.connecting : s.connect}
@@ -724,70 +918,95 @@ export function App() {
         ) : (
           <span className="state off">{s.notConnected}</span>
         )}
-        {connected && (
-          <span className="scans">
-            {scanCount.toLocaleString()} {s.scans}
-          </span>
-        )}
         {fault && <span className="fault-text">{fault}</span>}
       </nav>
 
-      <main className="workspace">
-        <ProjectTree
-          s={s}
-          project={project}
-          selected={selected}
-          problems={problemCounts}
-          onSelect={select}
-          onRename={(name) => ps.update((p) => ({ ...p, name }))}
-          onAdd={(language, kind, name) => {
-            const added = createProjectBlock(language, kind, uniqueName(project, name));
-            ps.update((p) => ({ ...p, blocks: [...p.blocks, added] }));
-            select(added.id);
-          }}
-          onDelete={(id) => {
-            const rest = project.blocks.filter((b) => b.id !== id);
-            ps.update((p) => ({ ...p, blocks: p.blocks.filter((b) => b.id !== id) }));
-            select(rest[0]?.id ?? "tags");
-          }}
-          onExport={(id) => void exportSelected(id)}
-        />
+      <main className="workspace" style={{ gridTemplateColumns: columns }}>
+        {layout.showTree && (
+          <>
+            <ProjectTree
+              s={s}
+              project={project}
+              selected={selected ?? ""}
+              problems={problemCounts}
+              onSelect={select}
+              onRename={(name) => ps.update((p) => ({ ...p, name }))}
+              onAdd={(language, kind, name) => {
+                const added = createProjectBlock(language, kind, uniqueName(project, name));
+                ps.update((p) => ({ ...p, blocks: [...p.blocks, added] }));
+                select(added.id);
+              }}
+              onDelete={(id) => {
+                ps.update((p) => ({ ...p, blocks: p.blocks.filter((b) => b.id !== id) }));
+                closeTab(id);
+              }}
+              onExport={(id) => void exportSelected(id)}
+              addRequest={addRequest}
+            />
+            <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("tree", d, done)} />
+          </>
+        )}
         <div className="editor-pane">
-          <div className="block-bar">
-            {selected === "tags" ? (
-              <strong>{s.plcTags}</strong>
-            ) : (
-              info && (
-                <>
-                  <strong>{info.name || "?"}</strong>
-                  <span className="block-kind">
-                    {info.kind ? kindName(s, info.kind) : "ST"} ·{" "}
-                    {block?.language === "st" ? s.languageSt : block?.language === "ladder" ? s.languageLadder : s.languageFbd}
-                  </span>
-                  {monitoring && info.kind === "function_block" && (
-                    <label className="block-instance">
-                      {s.monitorInstance}
-                      {instances.length > 0 ? (
-                        <select
-                          value={instance}
-                          onChange={(e) => setInstanceChoice((c) => ({ ...c, [info.name.toLowerCase()]: e.target.value }))}
-                        >
-                          {instances.map((path) => (
-                            <option key={path} value={path}>
-                              {path}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="muted">{s.noInstance}</span>
-                      )}
-                    </label>
-                  )}
-                  {monitoring && info.kind === "function" && <span className="muted">{s.functionNoMonitor}</span>}
-                </>
-              )
-            )}
+          <div className="editor-tabs" role="tablist">
+            {tabs.filter((id) => id === "tags" || project.blocks.some((b) => b.id === id)).map((id) => {
+              const l = tabLabel(id);
+              const n = problemCounts.get(id) ?? 0;
+              return (
+                <div key={id} className={`editor-tab${id === selected ? " active" : ""}`} role="tab" aria-selected={id === selected}>
+                  <button
+                    className="editor-tab-open"
+                    onClick={() => select(id)}
+                    onAuxClick={(e) => e.button === 1 && closeTab(id)}
+                    title={l.lang ? `${l.name} · ${l.lang}` : l.name}
+                  >
+                    <span className={`tree-badge ${l.cls}`}>{l.badge}</span>
+                    <span className="editor-tab-name">{l.name}</span>
+                    {n > 0 && <span className="tree-problems">⚠ {n}</span>}
+                  </button>
+                  <button className="editor-tab-close" onClick={() => closeTab(id)} title={s.closeTab} aria-label={`${s.closeTab} ${l.name}`}>
+                    ×
+                  </button>
+                </div>
+              );
+            })}
           </div>
+          {selected !== null && (
+            <div className="block-bar">
+              {selected === "tags" ? (
+                <strong>{s.plcTags}</strong>
+              ) : (
+                info && (
+                  <>
+                    <strong>{info.name || "?"}</strong>
+                    <span className="block-kind">
+                      {info.kind ? kindName(s, info.kind) : "ST"} · {block ? languageName(block.language) : ""}
+                    </span>
+                    {monitoring && info.kind === "function_block" && (
+                      <label className="block-instance">
+                        {s.monitorInstance}
+                        {instances.length > 0 ? (
+                          <select
+                            value={instance}
+                            onChange={(e) => setInstanceChoice((c) => ({ ...c, [info.name.toLowerCase()]: e.target.value }))}
+                          >
+                            {instances.map((path) => (
+                              <option key={path} value={path}>
+                                {path}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="muted">{s.noInstance}</span>
+                        )}
+                      </label>
+                    )}
+                    {monitoring && info.kind === "function" && <span className="muted">{s.functionNoMonitor}</span>}
+                  </>
+                )
+              )}
+            </div>
+          )}
+          {selected === null && <p className="empty editor-empty">{s.noOpenBlock}</p>}
           {/* The ST editor stays mounted so each block keeps its undo history. */}
           <div className="editor-host" hidden={block?.language !== "st"}>
             <Editor
@@ -797,6 +1016,7 @@ export function App() {
               diagnostics={stDiagnostics}
               values={block?.language === "st" ? (blockValues ?? {}) : {}}
               jumpTo={jumpTo}
+              command={editorCommand}
             />
           </div>
           {selected === "tags" && (
@@ -826,6 +1046,7 @@ export function App() {
               generated={compiledBlock?.compiled?.source ?? ""}
               onConvertToSt={convertToSt}
               context={context}
+              insertRequest={ladderInsert}
             />
           )}
           {block?.language === "fbd" && (
@@ -844,21 +1065,100 @@ export function App() {
               generated={compiledBlock?.compiled?.source ?? ""}
               onConvertToSt={convertToSt}
               context={context}
+              insertRequest={fbdInsert}
             />
           )}
         </div>
-        <WatchTable
-          s={s}
-          tags={connected ? shownTags : []}
-          values={values}
-          enabled={connected}
-          onWrite={write}
-          onForce={force}
-          onUnforce={unforce}
-        />
+        {layout.showCard && (
+          <>
+            <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("card", d, done)} />
+            <TaskCard
+              s={s}
+              tab={cardTab}
+              onTab={setCardTab}
+              language={block?.language ?? null}
+              library={context.library}
+              blockName={info?.name ?? ""}
+              onInsert={insertItem}
+              forcedCount={forcedCount}
+              watch={
+                <WatchTable
+                  s={s}
+                  tags={connected ? shownTags : []}
+                  values={values}
+                  enabled={connected}
+                  onWrite={write}
+                  onForce={force}
+                  onUnforce={unforce}
+                />
+              }
+            />
+          </>
+        )}
       </main>
 
-      <BottomPanel s={s} problems={problems} log={log} onJump={jump} />
+      {layout.showBottom && (
+        <>
+          <Splitter direction="horizontal" label={s.resizePanel} onResize={(d, done) => resize("bottom", d, done)} />
+          <BottomPanel s={s} problems={problems} log={log} onJump={jump} select={bottomTab} />
+        </>
+      )}
+
+      <footer className="statusbar">
+        <span className="status-project" title={file?.path}>
+          {dirty ? "● " : ""}
+          {project.name || "?"}
+          {file && <span className="muted"> · {file.name}</span>}
+        </span>
+        {info && (
+          <span className="muted">
+            {info.name} · {block ? languageName(block.language) : ""}
+          </span>
+        )}
+        <span className="status-grow" />
+        <button
+          className={`status-problems${allProblems.length > 0 ? " has" : ""}`}
+          onClick={() => {
+            setLayout((l) => ({ ...l, showBottom: true }));
+            setBottomTab({ tab: "problems", seq: Date.now() });
+          }}
+        >
+          {allProblems.length > 0 ? `⚠ ${allProblems.length} ${s.problems}` : `✓ ${s.noProblems}`}
+        </button>
+        <span className="muted">
+          {s.simulation}: {targetName}
+        </span>
+        <span className={`status-dot ${connection}`} aria-hidden />
+        <span>{connected ? (server || s.connectedTo) : connection === "connecting" ? s.connecting : s.notConnected}</span>
+        {connected && <span className={`status-state ${plcState.toLowerCase()}`}>{plcState}</span>}
+        {connected && (
+          <span className="scans">
+            {scanCount.toLocaleString()} {s.scans}
+          </span>
+        )}
+        <span className="muted">v{VERSION}</span>
+      </footer>
     </div>
+
+      {portal && (
+        <StartScreen
+          s={s}
+          version={VERSION}
+          current={project.blocks.length > 0 || project.tags.length > 0 ? { name: project.name, blocks: project.blocks.length, tags: project.tags.length } : null}
+          examples={exampleCards}
+          showAtStartup={showAtStartup}
+          onShowAtStartup={(show) => {
+            setShowAtStartup(show);
+            store("plcloud.startScreen", show ? "on" : "off");
+          }}
+          onContinue={() => setPortal(false)}
+          onNew={createProject}
+          onOpen={openAny}
+          onExample={openExample}
+          onLanguage={() => setLang(lang === "en" ? "tr" : "en")}
+          langLabel={lang === "en" ? "Türkçe" : "English"}
+        />
+      )}
+    </>
   );
 }

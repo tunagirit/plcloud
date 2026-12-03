@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Strings } from "../i18n/strings";
 
 export interface LogEntry {
@@ -19,10 +19,15 @@ export interface BottomPanelProps {
   log: LogEntry[];
   /** Called with the index of the clicked problem. */
   onJump(index: number): void;
+  /** Switches to a tab when this changes. */
+  select?: { tab: "problems" | "output"; seq: number };
 }
 
-export function BottomPanel({ s, problems, log, onJump }: BottomPanelProps) {
+export function BottomPanel({ s, problems, log, onJump, select }: BottomPanelProps) {
   const [tab, setTab] = useState<"problems" | "output">("problems");
+  useEffect(() => {
+    if (select) setTab(select.tab);
+  }, [select]);
   return (
     <section className="panel bottom">
       <header className="panel-header tabs" role="tablist">

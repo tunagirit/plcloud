@@ -15,7 +15,7 @@ Every block can be written in Structured Text (ST), ladder (LAD) or function blo
 
 | Action | How |
 |---|---|
-| New block | **+ Block** below the tree: name, kind and language |
+| New block | **+ Block** below the tree (or *Project → Add block*): name, kind and language |
 | Rename | Ladder and FBD: the *Name* field above the variables. ST: the name in the source (`FUNCTION_BLOCK Motor`). |
 | Change the kind | Ladder and FBD: *Kind* next to the name. ST: change the keyword. |
 | Delete | Select the block, then ✕ in the tree |
@@ -23,7 +23,9 @@ Every block can be written in Structured Text (ST), ladder (LAD) or function blo
 | Add a file to the project | **Open** a `.st`, `.lad.json` or `.fbd.json` file |
 | Convert to ST | *Show ST* → *Convert to ST* replaces a ladder or FBD block with its Structured Text |
 
-Undo and redo (Ctrl+Z / Ctrl+Y) work per block.
+Clicking a block opens it in a tab; several blocks can be open at once. Undo and redo (Ctrl+Z / Ctrl+Y, or the *Edit* menu) work per block.
+
+The *Instructions* card on the right inserts contacts, coils, timers, counters, comparisons, math and your own blocks into the open block: click to insert at the selection (in ST: at the cursor), or drag onto a wire or input.
 
 ## Interfaces
 

@@ -84,8 +84,10 @@ jobs:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'desktop-v__VERSION__' }}
           releaseName: PLCloud ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseBody: |
-            🖥️ PLCloud desktop app with the PLCloudSim simulator built in.
+            🖥️ PLCloud desktop app with the PLCloudSim simulator built in. Windows: `…_x64-setup.exe` or `.msi`. macOS: `.dmg` (`aarch64` = Apple Silicon, `x64` = Intel). Linux: `.AppImage`, `.deb` or `.rpm`.
 
-            The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them.
+            The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them (Windows: *More info → Run anyway*; macOS: right-click → *Open*).
+
+            🖥️ PLCloudSim simülatörü yerleşik PLCloud masaüstü uygulaması. Windows: `…_x64-setup.exe` veya `.msi`. macOS: `.dmg`. Linux: `.AppImage`, `.deb` veya `.rpm`. Kurulum dosyaları henüz imzalı değil (Windows: *Ek bilgi → Yine de çalıştır*).
           releaseDraft: true
           args: ${{ matrix.args }}

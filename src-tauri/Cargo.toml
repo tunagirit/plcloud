@@ -22,7 +22,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Pinned to a commit; update with `cargo update -p plcloudsim-protocol` after
 # changing `rev`.
-plcloudsim-protocol = { git = "https://github.com/tunagirit/plcloudsim", rev = "ec11108d73b83117c4883f8c6eb9ab09e59c2e17" }
+plcloudsim-protocol = { git = "https://github.com/tunagirit/plcloudsim", rev = "3db9bcc21a2202c6945118cb9ee3409a05c7bc5e" }
 
 [profile.release]
 lto = true

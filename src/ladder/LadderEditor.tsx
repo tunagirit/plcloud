@@ -49,7 +49,7 @@ import {
 } from "./model";
 
 const MIN_RUNG_WIDTH = 360;
-const DRAG_TEMPLATE = "application/x-plcloud-ladder-template";
+export const DRAG_TEMPLATE = "application/x-plcloud-ladder-template";
 const DRAG_MOVE = "application/x-plcloud-ladder-move";
 
 type Selection =
@@ -75,6 +75,8 @@ export interface LadderEditorProps {
   onConvertToSt(): void;
   /** The rest of the project: user blocks and global variables. */
   context?: CompileContext;
+  /** Inserts an element when this changes (instructions card). */
+  insertRequest?: { template: Template; seq: number };
 }
 
 const samePath = (a: SeriesPath, b: SeriesPath) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -145,11 +147,13 @@ export function LadderEditor(props: LadderEditorProps) {
         target = { net, path: [], index };
       }
     }
+    const element = createElement(t);
     if (program.networks.length === 0) {
-      onChange({ ...program, networks: [newNetwork()] });
+      onChange({ ...program, networks: [{ ...newNetwork(), elements: [element] }] });
+      setSelection({ kind: "elements", net: 0, path: [], from: 0, to: 0 });
+      setFocusId(element.id);
       return;
     }
-    const element = createElement(t);
     setNetwork(target.net, insert(program.networks[target.net], target.path, target.index, [element]));
     setSelection({ kind: "elements", net: target.net, path: target.path, from: target.index, to: target.index });
     setFocusId(element.id);
@@ -210,6 +214,16 @@ export function LadderEditor(props: LadderEditorProps) {
     setSelection(null);
   }
 
+  const insertRef = useRef(insertTemplate);
+  insertRef.current = insertTemplate;
+  // Only requests made while this editor is shown (not one left from another tab).
+  const handled = useRef(props.insertRequest?.seq);
+  useEffect(() => {
+    if (!props.insertRequest || props.insertRequest.seq === handled.current) return;
+    handled.current = props.insertRequest.seq;
+    insertRef.current(props.insertRequest.template);
+  }, [props.insertRequest]);
+
   useEditorKeys(root, { onDelete: deleteSelection, onEscape: () => setSelection(null), onUndo: props.onUndo, onRedo: props.onRedo });
 
   // Reveal a problem's location.
@@ -239,14 +253,14 @@ export function LadderEditor(props: LadderEditorProps) {
       seriesAt(program.networks[selection.net], selection.path)?.length === 0);
 
   const palette: { t: Template; label: ReactNode; title: string }[] = [
-    { t: { kind: "contact", type: "no" }, label: <Symbol kind="no" />, title: s.contactNo },
-    { t: { kind: "contact", type: "nc" }, label: <Symbol kind="nc" />, title: s.contactNc },
-    { t: { kind: "contact", type: "pos" }, label: <Symbol kind="pos" />, title: s.contactPos },
-    { t: { kind: "contact", type: "neg" }, label: <Symbol kind="neg" />, title: s.contactNeg },
-    { t: { kind: "coil", type: "out" }, label: <Symbol kind="out" />, title: s.coilOut },
-    { t: { kind: "coil", type: "neg" }, label: <Symbol kind="negcoil" />, title: s.coilNeg },
-    { t: { kind: "coil", type: "set" }, label: <Symbol kind="set" />, title: s.coilSet },
-    { t: { kind: "coil", type: "reset" }, label: <Symbol kind="reset" />, title: s.coilReset },
+    { t: { kind: "contact", type: "no" }, label: <LadderSymbol kind="no" />, title: s.contactNo },
+    { t: { kind: "contact", type: "nc" }, label: <LadderSymbol kind="nc" />, title: s.contactNc },
+    { t: { kind: "contact", type: "pos" }, label: <LadderSymbol kind="pos" />, title: s.contactPos },
+    { t: { kind: "contact", type: "neg" }, label: <LadderSymbol kind="neg" />, title: s.contactNeg },
+    { t: { kind: "coil", type: "out" }, label: <LadderSymbol kind="out" />, title: s.coilOut },
+    { t: { kind: "coil", type: "neg" }, label: <LadderSymbol kind="negcoil" />, title: s.coilNeg },
+    { t: { kind: "coil", type: "set" }, label: <LadderSymbol kind="set" />, title: s.coilSet },
+    { t: { kind: "coil", type: "reset" }, label: <LadderSymbol kind="reset" />, title: s.coilReset },
   ];
 
   return (
@@ -693,7 +707,7 @@ function BoxView(props: ElementViewProps & { box: Box; common: HTMLAttributes<HT
 
 // ─── Symbols ────────────────────────────────────────────────────────────────
 
-type SymbolKind = "no" | "nc" | "pos" | "neg" | "out" | "negcoil" | "set" | "reset";
+export type SymbolKind = "no" | "nc" | "pos" | "neg" | "out" | "negcoil" | "set" | "reset";
 
 function SymbolShape({ kind, flow, value }: { kind: SymbolKind; flow?: Flow; value?: TagValue }) {
   const w = CONTACT_W;
@@ -740,7 +754,7 @@ function SymbolShape({ kind, flow, value }: { kind: SymbolKind; flow?: Flow; val
 }
 
 /** Small palette icon. */
-function Symbol({ kind }: { kind: SymbolKind }) {
+export function LadderSymbol({ kind }: { kind: SymbolKind }) {
   return (
     <svg width={44} height={26} viewBox={`${CONTACT_W / 2 - 22} ${WIRE_Y - 13} 44 26`} aria-hidden>
       <SymbolShape kind={kind} />

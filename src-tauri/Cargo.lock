@@ -2285,7 +2285,7 @@ dependencies = [
 [[package]]
 name = "plcloudsim-compiler"
 version = "0.1.0"
-source = "git+https://github.com/tunagirit/plcloudsim?rev=ec11108d73b83117c4883f8c6eb9ab09e59c2e17#ec11108d73b83117c4883f8c6eb9ab09e59c2e17"
+source = "git+https://github.com/tunagirit/plcloudsim?rev=3db9bcc21a2202c6945118cb9ee3409a05c7bc5e#3db9bcc21a2202c6945118cb9ee3409a05c7bc5e"
 dependencies = [
  "plcloudsim-core",
 ]
@@ -2293,12 +2293,12 @@ dependencies = [
 [[package]]
 name = "plcloudsim-core"
 version = "0.1.0"
-source = "git+https://github.com/tunagirit/plcloudsim?rev=ec11108d73b83117c4883f8c6eb9ab09e59c2e17#ec11108d73b83117c4883f8c6eb9ab09e59c2e17"
+source = "git+https://github.com/tunagirit/plcloudsim?rev=3db9bcc21a2202c6945118cb9ee3409a05c7bc5e#3db9bcc21a2202c6945118cb9ee3409a05c7bc5e"
 
 [[package]]
 name = "plcloudsim-protocol"
 version = "0.1.0"
-source = "git+https://github.com/tunagirit/plcloudsim?rev=ec11108d73b83117c4883f8c6eb9ab09e59c2e17#ec11108d73b83117c4883f8c6eb9ab09e59c2e17"
+source = "git+https://github.com/tunagirit/plcloudsim?rev=3db9bcc21a2202c6945118cb9ee3409a05c7bc5e#3db9bcc21a2202c6945118cb9ee3409a05c7bc5e"
 dependencies = [
  "plcloudsim-compiler",
  "plcloudsim-core",

@@ -1,6 +1,6 @@
 // The project's blocks and PLC tags, on the left of the editor.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Strings } from "../i18n/strings";
 import type { BlockKind } from "../graphical/library";
 import { IDENT } from "../graphical/codegen";
@@ -22,6 +22,7 @@ export function ProjectTree({
   onAdd,
   onDelete,
   onExport,
+  addRequest,
 }: {
   s: Strings;
   project: Project;
@@ -33,9 +34,18 @@ export function ProjectTree({
   onAdd(language: Language, kind: BlockKind, name: string): void;
   onDelete(id: string): void;
   onExport(id: string): void;
+  /** Opens the add-block form when this changes (menu bar). */
+  addRequest?: number;
 }) {
   const [adding, setAdding] = useState<{ name: string; kind: BlockKind; language: Language } | null>(null);
   const hasProgram = project.blocks.some((b) => blockInfo(b).kind === "program");
+  const startAdding = () =>
+    setAdding({ name: hasProgram ? "Block" : "Main", kind: hasProgram ? "function_block" : "program", language: "ladder" });
+  useEffect(() => {
+    if (addRequest) startAdding();
+    // Only when a new request comes in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addRequest]);
   const nameOk = adding ? IDENT.test(adding.name.trim()) : false;
 
   const count = (key: string) => {
@@ -146,9 +156,7 @@ export function ProjectTree({
       ) : (
         <button
           className="tree-add-button"
-          onClick={() =>
-            setAdding({ name: hasProgram ? "Block" : "Main", kind: hasProgram ? "function_block" : "program", language: "ladder" })
-          }
+          onClick={startAdding}
         >
           {s.addBlock}
         </button>

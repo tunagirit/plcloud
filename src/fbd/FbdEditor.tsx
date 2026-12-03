@@ -48,7 +48,7 @@ import {
   walkNetwork,
 } from "./model";
 
-const DRAG_NEW = "application/x-plcloud-fbd-new";
+export const DRAG_NEW = "application/x-plcloud-fbd-new";
 const DRAG_MOVE = "application/x-plcloud-fbd-move";
 
 type Selection =
@@ -72,6 +72,8 @@ export interface FbdEditorProps {
   onConvertToSt(): void;
   /** The rest of the project: user blocks and global variables. */
   context?: CompileContext;
+  /** Inserts a block when this changes (instructions card). */
+  insertRequest?: { type: string; seq: number };
 }
 
 /** Blocks with their own toolbar button; the others are in the menu. */
@@ -179,6 +181,16 @@ export function FbdEditor(props: FbdEditorProps) {
     onChange({ ...program, networks });
     setSelection({ kind: "block", net, id: moving.id });
   }
+
+  const insertRef = useRef(insert);
+  insertRef.current = insert;
+  // Only requests made while this editor is shown (not one left from another tab).
+  const handled = useRef(props.insertRequest?.seq);
+  useEffect(() => {
+    if (!props.insertRequest || props.insertRequest.seq === handled.current) return;
+    handled.current = props.insertRequest.seq;
+    insertRef.current(props.insertRequest.type);
+  }, [props.insertRequest]);
 
   useEditorKeys(root, { onDelete: deleteSelection, onEscape: () => setSelection(null), onUndo: props.onUndo, onRedo: props.onRedo });
 

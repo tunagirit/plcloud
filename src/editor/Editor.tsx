@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { EditorState, Compartment, type Extension } from "@codemirror/state";
 import { EditorView, keymap, hoverTooltip, type Tooltip } from "@codemirror/view";
 import { basicSetup } from "codemirror";
-import { indentWithTab } from "@codemirror/commands";
+import { indentWithTab, redo, undo } from "@codemirror/commands";
 import { lintGutter, setDiagnostics, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
 import { autocompletion } from "@codemirror/autocomplete";
 import { syntaxHighlighting, HighlightStyle, indentUnit } from "@codemirror/language";
@@ -42,9 +42,13 @@ export interface EditorProps {
   values: Record<string, TagValue>;
   /** Moves the cursor when this changes (e.g. clicking a problem). */
   jumpTo?: { offset: number; seq: number };
+  /** Runs a command when this changes (menu bar, instructions card). */
+  command?: EditorCommand;
 }
 
-export function Editor({ docKey, value, onChange, diagnostics, values, jumpTo }: EditorProps) {
+export type EditorCommand = ({ kind: "insert"; text: string } | { kind: "undo" } | { kind: "redo" }) & { seq: number };
+
+export function Editor({ docKey, value, onChange, diagnostics, values, jumpTo, command }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange });
@@ -142,6 +146,28 @@ export function Editor({ docKey, value, onChange, diagnostics, values, jumpTo }:
     v.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
     v.focus();
   }, [jumpTo]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !command) return;
+    if (command.kind === "undo") undo(v);
+    else if (command.kind === "redo") redo(v);
+    else {
+      // A snippet: indented like the current line, cursor at its first "|".
+      const line = v.state.doc.lineAt(v.state.selection.main.from);
+      const indent = /^\s*/.exec(line.text)![0];
+      const raw = command.text.replace(/\n/g, `\n${indent}`);
+      const cursor = raw.indexOf("|");
+      const text = raw.replace("|", "");
+      const from = v.state.selection.main.from;
+      v.dispatch({
+        changes: { from, to: v.state.selection.main.to, insert: text },
+        selection: { anchor: from + (cursor >= 0 ? cursor : text.length) },
+        scrollIntoView: true,
+      });
+    }
+    v.focus();
+  }, [command]);
 
   return <div className="editor" ref={host} />;
 }

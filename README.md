@@ -45,8 +45,32 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 - [x] 🖥️ Desktop app (Tauri)
 - [x] 🪜 Ladder (LAD) editor with live power flow
 - [x] 🧩 Function Block Diagram (FBD) editor
+- [x] 🪟 Engineering workspace: menu bar, editor tabs, instructions card, start screen
 - [ ] 🔌 Gateway agent for real hardware
 - [ ] 👥 Multi-user collaboration
+
+### 📦 Download and try
+
+- **Web:** open <https://tunagirit.github.io/plcloud/>. Nothing to install; the simulator runs in the browser.
+- **Windows, macOS, Linux:** installers are on the [Releases](https://github.com/tunagirit/plcloud/releases) page. On Windows take `PLCloud_<version>_x64-setup.exe` (or the `.msi`), on macOS the `.dmg` (`aarch64` for Apple Silicon, `x64` for Intel), on Linux the `.AppImage`, `.deb` or `.rpm`. The simulator is built in. The installers are not code-signed yet: on Windows choose *More info → Run anyway*, on macOS right-click the app and choose *Open*.
+- **PLCloudSim on its own** (optional, e.g. for a second computer): [PLCloudSim releases](https://github.com/tunagirit/plcloudsim/releases).
+
+No real PLC is needed: PLCloud is for writing programs and testing them in the simulator. Connecting real hardware comes later (gateway).
+
+### 🪟 The workspace
+
+PLCloud opens with a **start screen**: continue the last project, create a new one (name and language of the main program), open a file or pick an example. *View → Portal view* brings it back; untick *Show at startup* to skip it.
+
+| Area | What it does |
+|---|---|
+| **Menu bar** | Project (new, open, save, add block, export block), Edit (undo, redo, convert to ST), View (panels, language), Online (simulator, connect, download, start, stop), Help |
+| **Project tree** (left) | PLC tags and blocks; click to open a block in a tab |
+| **Editor tabs** (middle) | Several blocks open at once; × or middle-click closes a tab |
+| **Task card** (right) | *Instructions*: searchable, by category, click to insert or drag onto a wire/input; your own blocks are listed too. *Watch table*: live values, modify, force |
+| **Problems / Output** (bottom) | Click a problem to go to it |
+| **Status bar** | Project, unsaved changes, simulator, PLC state, scans |
+
+Drag the borders between the panels to resize them; the layout is remembered.
 
 ### 🚀 Getting Started
 
@@ -91,7 +115,7 @@ npm run tauri dev      # run with hot reload
 npm run tauri build    # installers in src-tauri/target/release/bundle/
 ```
 
-Pushing a `v*` tag builds installers for Windows, macOS and Linux on GitHub Actions and attaches them to a draft release. They are not code-signed yet, so Windows and macOS will warn on first launch.
+Pushing a `v*` tag builds installers for Windows, macOS and Linux on GitHub Actions and attaches them to a draft release; publish it on the Releases page. They are not code-signed yet, so Windows and macOS will warn on first launch.
 
 ### 🧱 How it fits together
 
@@ -149,8 +173,32 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 - [x] 🖥️ Masaüstü uygulaması (Tauri)
 - [x] 🪜 Canlı enerji akışı gösteren Ladder (LAD) editörü
 - [x] 🧩 Function Block Diagram (FBD) editörü
+- [x] 🪟 Mühendislik çalışma alanı: menü çubuğu, editör sekmeleri, komutlar kartı, başlangıç ekranı
 - [ ] 🔌 Gerçek donanım için gateway ajanı
 - [ ] 👥 Çok kullanıcılı ortak çalışma
+
+### 📦 İndirme ve deneme
+
+- **Web:** <https://tunagirit.github.io/plcloud/> adresini açın. Kurulum gerekmez; simülatör tarayıcıda çalışır.
+- **Windows, macOS, Linux:** kurulum dosyaları [Releases](https://github.com/tunagirit/plcloud/releases) sayfasındadır. Windows'ta `PLCloud_<sürüm>_x64-setup.exe` (veya `.msi`), macOS'ta `.dmg` (Apple Silicon için `aarch64`, Intel için `x64`), Linux'ta `.AppImage`, `.deb` veya `.rpm` dosyasını indirin. Simülatör yerleşiktir. Kurulum dosyaları henüz kod imzalı değildir: Windows'ta *Ek bilgi → Yine de çalıştır*, macOS'ta uygulamaya sağ tıklayıp *Aç* seçin.
+- **Yalnız PLCloudSim** (isteğe bağlı, ör. ikinci bir bilgisayar için): [PLCloudSim sürümleri](https://github.com/tunagirit/plcloudsim/releases).
+
+Gerçek bir PLC gerekmez: PLCloud program yazmak ve simülatörde test etmek içindir. Gerçek donanım bağlantısı (gateway) daha sonra gelecek.
+
+### 🪟 Çalışma alanı
+
+PLCloud bir **başlangıç ekranıyla** açılır: son projeye devam edin, yeni bir proje oluşturun (ad ve ana programın dili), bir dosya açın ya da bir örnek seçin. *Görünüm → Portal görünümü* ekranı geri getirir; *Açılışta göster* işaretini kaldırırsanız atlanır.
+
+| Alan | Ne işe yarar |
+|---|---|
+| **Menü çubuğu** | Proje (yeni, aç, kaydet, blok ekle, bloğu dışa aktar), Düzenle (geri al, yinele, ST'ye dönüştür), Görünüm (paneller, dil), Online (simülatör, bağlan, yükle, başlat, durdur), Yardım |
+| **Proje ağacı** (sol) | PLC tag'leri ve bloklar; tıklanan blok bir sekmede açılır |
+| **Editör sekmeleri** (orta) | Aynı anda birden çok blok açık; × veya orta tık sekmeyi kapatır |
+| **Görev kartı** (sağ) | *Komutlar*: aranabilir, kategorili; tıklayınca eklenir ya da bir tele/girişe sürüklenir; kendi bloklarınız da listelenir. *İzleme tablosu*: canlı değerler, değiştirme, zorlama |
+| **Sorunlar / Çıktı** (alt) | Bir soruna tıklayınca yerine gidilir |
+| **Durum çubuğu** | Proje, kaydedilmemiş değişiklikler, simülatör, PLC durumu, tarama sayısı |
+
+Panellerin arasındaki kenarları sürükleyerek boyutlandırın; yerleşim hatırlanır.
 
 ### 🚀 Başlarken
 
@@ -195,7 +243,7 @@ npm run tauri dev      # anlık yenilemeyle çalıştır
 npm run tauri build    # kurulum dosyaları src-tauri/target/release/bundle/ içinde
 ```
 
-Bir `v*` etiketi gönderildiğinde GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derleyip taslak bir sürüme ekler. Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
+Bir `v*` etiketi gönderildiğinde GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derleyip taslak bir sürüme ekler; Releases sayfasında yayımlayın. Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
 
 Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder ve FBD blokları PLCloud içinde Structured Text'e çevrilir (*ST'yi göster* ile sonucu görebilirsiniz) ve projenin tamamı tek bir kaynak olarak derlenir; böylece her dil aynı derleyici ve simülatörde çalışır.
 
