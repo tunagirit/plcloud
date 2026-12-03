@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BottomPanel, type LogEntry, type Problem } from "./components/BottomPanel";
+import type { LogEntry, Problem } from "./components/BottomPanel";
+import { Inspector, type InfoTab, type InspectorTab } from "./components/Inspector";
+import { TIA_STRINGS } from "./i18n/tia";
+import { type TaskCard, TaskCards } from "./shell/TaskCards";
+import { PortalView } from "./shell/PortalView";
 import { PlcSim, RpcError } from "./sim/plcsim";
 import {
   DEFAULT_URL,
@@ -137,9 +141,12 @@ interface Layout {
   /** Height of the block interface above the editor. */
   iface: number;
   showInterface: boolean;
+  /** Width of the task cards. */
+  cards: number;
+  showCards: boolean;
 }
 
-const DEFAULT_LAYOUT: Layout = { tree: 270, bottom: 150, showTree: true, showBottom: true, iface: 118, showInterface: true };
+const DEFAULT_LAYOUT: Layout = { tree: 270, bottom: 150, showTree: true, showBottom: true, iface: 118, showInterface: true, cards: 300, showCards: true };
 
 function initialLayout(): Layout {
   try {
@@ -158,6 +165,7 @@ const isTable = (v: View) => (TABLE_VIEWS as readonly string[]).includes(v);
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const s = STRINGS[lang];
+  const t = TIA_STRINGS[lang];
   const ps = useProject(initialProject);
   const project = ps.project;
   const main = project.blocks.find((b) => b.kind === "main") ?? project.blocks[0];
@@ -171,7 +179,9 @@ export function App() {
   const [ladderInsert, setLadderInsert] = useState<{ template: Template; seq: number }>();
   const [fbdInsert, setFbdInsert] = useState<{ type: string; seq: number }>();
   const [stlInsert, setStlInsert] = useState<{ text: string; seq: number }>();
-  const [bottomTab, setBottomTab] = useState<{ tab: "problems" | "output"; seq: number }>();
+  const [inspect, setInspect] = useState<{ tab: InspectorTab; info?: InfoTab; seq: number }>();
+  const [portal, setPortal] = useState(true);
+  const [card, setCard] = useState<TaskCard>("instructions");
   const [diagnosed, setDiagnosed] = useState<ProjectProblem[]>([]);
   const [reveal, setReveal] = useState<{ block: string; at: NonNullable<Extract<ProjectProblem["at"], { kind: "block" }>["at"]>; seq: number }>();
   const [target, setTarget] = useState<Target>(initialTarget);
@@ -348,7 +358,7 @@ export function App() {
       if (compiled.problems.length > 0 || diagnosed.length > 0) {
         addLog(s.fixProblems(compiled.problems.length + diagnosed.length), "error");
         setLayout((l) => ({ ...l, showBottom: true }));
-        setBottomTab({ tab: "problems", seq: Date.now() });
+        setInspect({ tab: "info", info: "compile", seq: Date.now() });
         return;
       }
       try {
@@ -696,17 +706,19 @@ export function App() {
   // ─── Panels ─────────────────────────────────────────────────────────────
 
   const resizeBase = useRef<number | null>(null);
-  const resize = (key: "tree" | "bottom" | "iface", delta: number, done: boolean) => {
+  const resize = (key: "tree" | "bottom" | "iface" | "cards", delta: number, done: boolean) => {
     if (resizeBase.current === null) resizeBase.current = layout[key];
     const base = resizeBase.current;
-    const value = key === "tree" ? clamp(base + delta, 160, 520) : key === "iface" ? clamp(base + delta, 60, 420) : clamp(base - delta, 70, 520);
+    const value = key === "tree" ? clamp(base + delta, 160, 520) : key === "iface" ? clamp(base + delta, 60, 420) : key === "cards" ? clamp(base - delta, 220, 560) : clamp(base - delta, 70, 520);
     setLayout((l) => ({ ...l, [key]: value }));
     if (done) resizeBase.current = null;
   };
-  const toggle = (key: "showTree" | "showBottom" | "showInterface") => setLayout((l) => ({ ...l, [key]: !l[key] }));
+  const toggle = (key: "showTree" | "showBottom" | "showInterface" | "showCards") => setLayout((l) => ({ ...l, [key]: !l[key] }));
   /** The built-in simulator panel: only with the simulator of the desktop app. */
   const panelShown = showSim && target === "app";
-  const columns = [layout.showTree ? `${layout.tree}px 5px` : "", "minmax(0, 1fr)", panelShown ? "auto" : ""].filter(Boolean).join(" ");
+  const columns = ["24px", layout.showTree ? `${layout.tree}px 5px` : "", "minmax(0, 1fr)", panelShown ? "auto" : "", layout.showCards ? `5px ${layout.cards + 24}px` : "24px"]
+    .filter(Boolean)
+    .join(" ");
   const rows = `auto auto minmax(0, 1fr) ${layout.showBottom ? `5px ${layout.bottom}px ` : ""}auto`;
   const theCpu = cpuOfProject(project);
   const targetName = target === "app" ? s.targetApp : target === "window" ? s.targetWindow : s.targetLocal;
@@ -743,9 +755,28 @@ export function App() {
   };
   const running = connected && plcState === "RUN";
 
+  function goOffline() {
+    generation.current++;
+    sim.current?.close();
+    sim.current = null;
+    setConnection("disconnected");
+    setLoaded(false);
+    addLog(t.goOffline);
+  }
+  const goOnline = () => void connect(target, url);
+  const openRef = (id: string, network: number) => {
+    open(id);
+    setReveal({ block: id, at: { kind: "network", network }, seq: Date.now() });
+  };
+  const showInfo = (info: InfoTab) => {
+    setLayout((l) => ({ ...l, showBottom: true }));
+    setInspect({ tab: "info", info, seq: Date.now() });
+  };
+  const radioLang = (l: Lang) => ({ label: l === "en" ? "English" : "Türkçe", checked: lang === l ? ("radio" as const) : false, action: () => setLang(l) });
+
   const menus: Menu[] = [
     {
-      label: s.menuFile,
+      label: t.menuProject,
       items: [
         { label: s.newMenu, action: () => setCreating(true) },
         { label: s.openMenu, shortcut: shortcut("O"), action: openAny },
@@ -753,6 +784,8 @@ export function App() {
         ...(IN_APP ? [{ label: s.saveAs, shortcut: shortcut("Shift+S"), action: () => void saveNative(true) }] : []),
         "separator",
         ...PROJECT_EXAMPLES.map((x, i) => ({ label: `${s.examplesMenu}: ${x.name}`, action: () => openExample(i) })),
+        "separator",
+        { label: t.portalView, action: () => setPortal(true) },
       ],
     },
     {
@@ -761,48 +794,63 @@ export function App() {
         { label: s.undo, shortcut: shortcut("Z"), disabled: !block || !ps.canUndo(block.id), action: () => block && ps.undo(block.id) },
         { label: s.redo, shortcut: shortcut("Y"), disabled: !block || !ps.canRedo(block.id), action: () => block && ps.redo(block.id) },
         "separator",
-        { label: s.addSubroutine, action: addSubroutine },
+        { label: t.compileMenu, action: () => showInfo("compile") },
       ],
     },
     {
       label: s.menuView,
       items: [
-        { label: s.symbolTable, action: () => open("symbols") },
-        { label: s.statusChart, action: () => open("chart") },
-        { label: s.dataBlock, action: () => open("data") },
-        { label: s.convertToStl, disabled: block?.language !== "ladder", action: convertToStl },
-        { label: s.systemBlock, action: () => open("system") },
+        { label: t.portalView, action: () => setPortal(true) },
         "separator",
-        { label: s.navigator, checked: layout.showTree, action: () => toggle("showTree") },
+        { label: t.projectTree, checked: layout.showTree, action: () => toggle("showTree") },
+        { label: t.taskInstructions, checked: layout.showCards, action: () => toggle("showCards") },
+        { label: t.properties, checked: layout.showBottom, action: () => toggle("showBottom") },
         { label: s.interfacePane, checked: layout.showInterface, action: () => toggle("showInterface") },
-        { label: s.outputWindow, checked: layout.showBottom, action: () => toggle("showBottom") },
-        { label: s.simulator, checked: target === "app" ? showSim : false, action: showSimulator },
         "separator",
-        { label: s.languageMenu, action: () => setLang(lang === "en" ? "tr" : "en") },
+        { label: s.convertToStl, disabled: block?.language !== "ladder", action: convertToStl },
       ],
     },
     {
-      label: s.menuPlc,
+      label: t.menuInsert,
+      items: [{ label: t.addNewBlock, action: addSubroutine }],
+    },
+    {
+      label: t.menuOnline,
       items: [
-        { label: `⬇ ${s.downloadTo}`, shortcut: shortcut("L"), action: () => void download() },
-        { label: `▶ ${s.run}`, disabled: !connected || !loaded || running, action: () => void start() },
-        { label: `■ ${s.stopPlc}`, disabled: !running, action: () => void stop() },
+        { label: t.goOnline, disabled: connected, action: goOnline },
+        { label: t.goOffline, disabled: !connected, action: goOffline },
         "separator",
-        { label: `${s.plcType} (${theCpu.name})…`, action: () => open("system") },
+        { label: t.downloadDevice, shortcut: shortcut("L"), action: () => void download() },
+        "separator",
+        { label: t.startCpu, disabled: !connected || !loaded || running, action: () => void start() },
+        { label: t.stopCpu, disabled: !running, action: () => void stop() },
         "separator",
         ...((IN_APP ? ["app", "window", "local"] : ["window", "local"]) as Target[]).map((x) => ({
-          label: `${s.communication}: ${x === "app" ? s.targetApp : x === "window" ? s.targetWindow : s.targetLocal}`,
+          label: `${t.accessibleDevices}: ${x === "app" ? s.targetApp : x === "window" ? s.targetWindow : s.targetLocal}`,
           checked: target === x ? ("radio" as const) : false,
           action: () => changeTarget(x),
         })),
+        { label: t.onlineDiag, action: () => open("online") },
       ],
     },
     {
-      label: s.menuDebug,
+      label: t.menuOptions,
+      items: [radioLang("en"), radioLang("tr"), "separator", { label: `${s.plcType} (${theCpu.name})…`, action: () => open("system") }],
+    },
+    {
+      label: t.menuTools,
       items: [
-        { label: s.programStatus, shortcut: shortcut("F7"), checked: programStatus, action: () => setProgramStatus((x) => !x) },
-        { label: s.statusChart, action: () => open("chart") },
+        { label: t.crossReferences, action: () => showInfo("xref") },
+        { label: t.watchTable, action: () => open("chart") },
+        { label: t.monitoring, shortcut: shortcut("F7"), checked: programStatus, action: () => setProgramStatus((x) => !x) },
         { label: s.simulator, checked: target === "app" ? showSim : false, action: showSimulator },
+      ],
+    },
+    {
+      label: t.menuWindow,
+      items: [
+        { label: t.closeAll, action: () => { setTabs([]); setView(null); } },
+        ...tabs.filter((id) => isTable(id) || project.blocks.some((b) => b.id === id)).map((id) => ({ label: tabLabel(id).name, checked: view === id ? ("radio" as const) : false, action: () => open(id) })),
       ],
     },
     {
@@ -817,35 +865,88 @@ export function App() {
     },
   ];
 
-  const tabLabel = (id: View): { badge: string; cls: string; name: string } => {
-    if (id === "symbols") return { badge: "SYM", cls: "tags", name: s.symbolTable };
-    if (id === "chart") return { badge: "CHT", cls: "device", name: s.statusChart };
+  function tabLabel(id: View): { badge: string; cls: string; name: string } {
+    if (id === "symbols") return { badge: "TAG", cls: "tags", name: t.defaultTagTable };
+    if (id === "chart") return { badge: "WT", cls: "device", name: t.watchTable };
     if (id === "data") return { badge: "DB", cls: "db", name: s.dataBlock };
-    if (id === "system") return { badge: "CPU", cls: "device", name: s.systemBlock };
+    if (id === "system") return { badge: "CPU", cls: "device", name: t.deviceConfig };
+    if (id === "online") return { badge: "ON", cls: "device", name: t.onlineDiag };
     const b = project.blocks.find((x) => x.id === id);
     return { badge: b?.kind === "sbr" ? "SBR" : "OB", cls: b?.kind === "sbr" ? "fc" : "ob", name: b ? blockTitle(b) : "?" };
-  };
+  }
   const exists = (id: View) => isTable(id) || project.blocks.some((b) => b.id === id);
+  const crumbs = (id: View | null): string[] => {
+    const head = [project.name || "?", `PLC_1 [${theCpu.name}]`];
+    if (id === null) return [project.name || "?"];
+    if (id === "symbols") return [...head, t.plcTags, t.defaultTagTable];
+    if (id === "chart") return [...head, t.watchTables, t.watchTable];
+    if (id === "data") return [...head, t.dataBlocks, s.dataBlock];
+    if (id === "system") return [...head, t.deviceConfig];
+    if (id === "online") return [...head, t.onlineDiag];
+    return [...head, t.programBlocks, tabLabel(id).name];
+  };
+  const lastLog = log[log.length - 1];
+
+  const dialogs = (
+    <>
+      {showKeys && <ShortcutsDialog s={s} mac={shortcut("") !== "Ctrl+"} onClose={() => setShowKeys(false)} />}
+      {creating && <NewProjectDialog s={s} onCreate={createProject} onClose={() => setCreating(false)} />}
+    </>
+  );
+
+  if (portal)
+    return (
+      <>
+        <PortalView
+          s={s}
+          t={t}
+          lang={lang}
+          onLang={setLang}
+          project={project}
+          version={VERSION}
+          docsUrl={DOCS_URL}
+          onProjectView={(id) => {
+            setPortal(false);
+            if (id) open(id);
+          }}
+          onCreate={(name, cpuId, language) => {
+            createProject(name, cpuId, language);
+            setPortal(false);
+          }}
+          onOpenFile={openAny}
+          examples={PROJECT_EXAMPLES}
+          onExample={(i) => {
+            openExample(i);
+            setPortal(false);
+          }}
+          onCpu={(cpuId) => ps.update((p) => ({ ...p, cpu: cpuId }))}
+          onAddBlock={() => {
+            addSubroutine();
+            setPortal(false);
+          }}
+          connected={connected}
+          loaded={loaded}
+          state={plcState}
+          targetName={targetName}
+          onConnect={goOnline}
+          onDownload={() => void download()}
+          onRun={() => void start()}
+          onStop={() => void stop()}
+        />
+        {dialogs}
+      </>
+    );
 
   return (
     <>
-      <div className="app" style={{ gridTemplateRows: rows }}>
+      <div className="app tia" style={{ gridTemplateRows: rows }}>
         <MenuBar
           menus={menus}
-          start={
-            <div className="brand">
-              <span className="logo" aria-hidden>
-                ☁️
-              </span>
-              <strong>PLCloud</strong>
-            </div>
-          }
           end={
             <div className="menubar-end">
-              <span className="tagline">S7-200 · {theCpu.name}</span>
-              <button className="lang small" onClick={() => setLang(lang === "en" ? "tr" : "en")} title={lang === "en" ? "Türkçe" : "English"}>
-                {lang === "en" ? "TR" : "EN"}
-              </button>
+              <span className="claim">
+                <span>Automation</span> <strong>PORTAL</strong>
+              </span>
             </div>
           }
         />
@@ -870,6 +971,7 @@ export function App() {
           />
           <button className="icon" onClick={saveFile} title={`${s.save} (${shortcut("S")})`} aria-label={s.save}>
             <Icon name="save" />
+            <span className="tb-text">{s.save}</span>
           </button>
           <span className="sep" />
           <button className="icon" disabled={!block || !ps.canUndo(block.id)} onClick={() => block && ps.undo(block.id)} title={`${s.undo} (${shortcut("Z")})`} aria-label={s.undo}>
@@ -879,95 +981,125 @@ export function App() {
             <Icon name="redo" />
           </button>
           <span className="sep" />
-          <button className="primary" onClick={() => void download()} title={`${s.downloadHint} (${shortcut("L")})`}>
+          <button className="icon" onClick={() => showInfo("compile")} title={t.compileMenu} aria-label={t.compileMenu}>
+            <Icon name="compile" />
+          </button>
+          <button className="icon" onClick={() => void download()} title={`${t.downloadDevice} (${shortcut("L")})`} aria-label={t.downloadDevice}>
             <Icon name="download" />
-            <span className="tb-text">{s.downloadTo}</span>
           </button>
-          <button className="run" disabled={!connected || !loaded || running} onClick={() => void start()} title={s.start}>
+          <span className="sep" />
+          <button className={connected ? "icon online on" : "icon online"} disabled={connected} onClick={goOnline} title={t.goOnline}>
+            <Icon name="online" />
+            <span className="tb-text">{t.goOnline}</span>
+          </button>
+          <button className="icon" disabled={!connected} onClick={goOffline} title={t.goOffline}>
+            <Icon name="offline" />
+            <span className="tb-text">{t.goOffline}</span>
+          </button>
+          <span className="sep" />
+          <button className="icon" disabled={!connected || !loaded || running} onClick={() => void start()} title={t.startCpu} aria-label={t.startCpu}>
             <Icon name="run" />
-            <span className="tb-text">{s.run}</span>
           </button>
-          <button className="stop" disabled={!running} onClick={() => void stop()} title={s.stop}>
+          <button className="icon" disabled={!running} onClick={() => void stop()} title={t.stopCpu} aria-label={t.stopCpu}>
             <Icon name="stop" />
-            <span className="tb-text">{s.stopPlc}</span>
           </button>
           <span className="sep" />
           <button
-            className={programStatus ? "toggle on" : "toggle"}
+            className={programStatus ? "icon toggle on" : "icon toggle"}
             aria-pressed={programStatus}
             onClick={() => setProgramStatus((x) => !x)}
-            title={`${s.programStatusHint} (${shortcut("F7")})`}
+            title={`${t.monitoring} (${shortcut("F7")})`}
+            aria-label={t.monitoring}
           >
             <Icon name="status" />
-            <span className="tb-text">{s.programStatus}</span>
           </button>
-          {target === "app" ? (
-            <button className={showSim ? "toggle on" : "toggle"} aria-pressed={showSim} onClick={showSimulator} title={s.simulatorHint}>
+          <button className="icon" onClick={() => showInfo("xref")} title={t.crossReferences} aria-label={t.crossReferences}>
+            <Icon name="xref" />
+          </button>
+          {target !== "local" && (
+            <button className={(target === "app" ? showSim : connected) ? "icon toggle on" : "icon toggle"} onClick={showSimulator} title={target === "app" ? s.simulatorHint : s.simWindowHint}>
               <Icon name="sim" />
-              <span className="tb-text">{s.simulator}</span>
+              <span className="tb-text">{target === "app" ? s.simulator : "PLCloudSim"}</span>
             </button>
-          ) : target === "window" ? (
-            <button className={connected ? "toggle on" : "toggle"} onClick={showSimulator} title={s.simWindowHint}>
-              <Icon name="sim" />
-              <span className="tb-text">PLCloudSim</span>
-            </button>
-          ) : null}
+          )}
+          <span className="grow" />
           <button className="icon" onClick={() => setShowKeys(true)} title={`${s.keyboardShortcuts} (F1)`} aria-label={s.keyboardShortcuts}>
             <Icon name="help" />
           </button>
-          <span className="sep" />
-          {connected ? (
-            <span className={`state ${plcState.toLowerCase()}`} title={fault ?? server}>
-              {plcState}
-            </span>
-          ) : (
-            <span className="state off">{connection === "connecting" ? s.connecting : s.notConnected}</span>
-          )}
-          {fault && <span className="fault-text">{fault}</span>}
         </nav>
 
         <OperandHints.Provider value={operandHint}>
           <main className="workspace" style={{ gridTemplateColumns: columns }}>
+            <div className="vtabs left" role="tablist" aria-orientation="vertical">
+              <button role="tab" aria-selected={layout.showTree} className={layout.showTree ? "active" : ""} onClick={() => toggle("showTree")}>
+                <span>{t.projectTree}</span>
+              </button>
+            </div>
             {layout.showTree && (
               <>
                 <Navigator
                   s={s}
+                  t={t}
                   project={project}
                   view={view}
                   problems={problemCounts}
-                  language={block?.language ?? null}
                   onView={open}
-                  onRename={(name) => ps.update((p) => ({ ...p, name }))}
                   onAddSubroutine={addSubroutine}
                   onDelete={(id) => {
                     ps.update((p) => ({ ...p, blocks: p.blocks.filter((b) => b.id !== id) }));
                     closeTab(id);
                   }}
-                  onInsert={insertItem}
                 />
                 <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("tree", d, done)} />
               </>
             )}
             <div className="editor-pane">
-              <div className="editor-tabs" role="tablist">
-                {tabs.filter(exists).map((id) => {
-                  const l = tabLabel(id);
-                  const n = problemCounts.get(id) ?? 0;
-                  return (
-                    <div key={id} className={`editor-tab${id === view ? " active" : ""}`} role="tab" aria-selected={id === view}>
-                      <button className="editor-tab-open" onClick={() => open(id)} onAuxClick={(e) => e.button === 1 && closeTab(id)} title={l.name}>
-                        <span className={`tree-badge ${l.cls}`}>{l.badge}</span>
-                        <span className="editor-tab-name">{l.name}</span>
-                        {n > 0 && <span className="tree-problems">⚠ {n}</span>}
-                      </button>
-                      <button className="editor-tab-close" onClick={() => closeTab(id)} title={s.closeTab} aria-label={`${s.closeTab} ${l.name}`}>
-                        ×
-                      </button>
-                    </div>
-                  );
-                })}
+              <div className="editor-title">
+                <span className="crumbs">
+                  {crumbs(view).map((c, i) => (
+                    <span key={i}>
+                      {i > 0 && <span className="crumb-sep"> ▸ </span>}
+                      {c}
+                    </span>
+                  ))}
+                </span>
+                {view !== null && (
+                  <span className="win-buttons">
+                    <button onClick={() => toggle("showTree")} title={t.maximize} aria-label={t.maximize}>
+                      ▭
+                    </button>
+                    <button onClick={() => closeTab(view)} title={t.close} aria-label={t.close}>
+                      ✕
+                    </button>
+                  </span>
+                )}
               </div>
-              {view === null && <p className="empty editor-empty">{s.noOpenBlock}</p>}
+              {view === null && (
+                <div className="table-view overview">
+                  <h2>{t.splitEditor}</h2>
+                  <table className="details-table">
+                    <thead>
+                      <tr>
+                        <th>{t.name}</th>
+                        <th>{t.number}</th>
+                        <th>{t.language}</th>
+                        <th>{t.networks}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {project.blocks.map((b) => (
+                        <tr key={b.id} onDoubleClick={() => open(b.id)}>
+                          <td>{blockTitle(b)}</td>
+                          <td>{b.kind === "main" ? `OB${b.number}` : `SBR${b.number}`}</td>
+                          <td>{LANGUAGE_SHORT[b.language]}</td>
+                          <td>{b.program.networks.length}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="ld-hint">{s.noOpenBlock}</p>
+                </div>
+              )}
               {block && layout.showInterface && (
                 <>
                   <div className="if-wrap" style={{ height: layout.iface }}>
@@ -1001,10 +1133,58 @@ export function App() {
               )}
               {view === "system" && (
                 <div className="table-view system-block">
-                  <h2>{s.plcType}</h2>
+                  <h2>{t.deviceConfig}</h2>
                   <CpuSelect value={project.cpu} label={s.plcType} onChange={(cpu) => ps.update((p) => ({ ...p, cpu }))} />
                   <CpuSummary s={s} id={project.cpu} />
                   <p className="ld-hint">{s.cpuHint}</p>
+                </div>
+              )}
+              {view === "online" && (
+                <div className="table-view online-view">
+                  <h2>{t.onlineDiag}</h2>
+                  <table className="details-table">
+                    <tbody>
+                      <tr>
+                        <th>{t.device}</th>
+                        <td>PLC_1 [{theCpu.name}]</td>
+                      </tr>
+                      <tr>
+                        <th>{t.connectionTo}</th>
+                        <td>{targetName}</td>
+                      </tr>
+                      <tr>
+                        <th>{t.onlineStatus}</th>
+                        <td>{connected ? server : connection === "connecting" ? s.connecting : s.notConnected}</td>
+                      </tr>
+                      <tr>
+                        <th>{t.operatingMode}</th>
+                        <td className={`mode ${connected ? plcState.toLowerCase() : ""}`}>{connected ? plcState : "–"}</td>
+                      </tr>
+                      {fault && (
+                        <tr>
+                          <th>ERROR</th>
+                          <td>{fault}</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                  <div className="portal-buttons">
+                    <button onClick={goOnline} disabled={connected}>
+                      {t.goOnline}
+                    </button>
+                    <button onClick={goOffline} disabled={!connected}>
+                      {t.goOffline}
+                    </button>
+                    <button className="primary" onClick={() => void download()}>
+                      {t.downloadDevice}
+                    </button>
+                    <button disabled={!connected || !loaded || running} onClick={() => void start()}>
+                      RUN
+                    </button>
+                    <button disabled={!running} onClick={() => void stop()}>
+                      STOP
+                    </button>
+                  </div>
                 </div>
               )}
               {block?.language === "ladder" && (
@@ -1060,7 +1240,7 @@ export function App() {
                 />
               )}
             </div>
-      {panelShown && (
+            {panelShown && (
               <Simulator
                 s={s}
                 cpu={theCpu}
@@ -1080,52 +1260,104 @@ export function App() {
                 onClose={() => setShowSim(false)}
               />
             )}
+            {layout.showCards && <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("cards", d, done)} />}
+            <div style={{ display: "contents" }}>
+              <TaskCards
+                s={s}
+                t={t}
+                card={card}
+                open={layout.showCards}
+                onCard={(c) => {
+                  if (c === card && layout.showCards) toggle("showCards");
+                  else {
+                    setCard(c);
+                    setLayout((l) => ({ ...l, showCards: true }));
+                  }
+                }}
+                project={project}
+                language={block?.language ?? null}
+                onInsert={insertItem}
+                connected={connected}
+                loaded={loaded}
+                state={plcState}
+                fault={fault}
+                scans={scanCount}
+                cpuName={theCpu.name}
+                onRun={() => void start()}
+                onStop={() => void stop()}
+                onDownload={() => void download()}
+                onSimulator={showSimulator}
+                onOpen={(id, network) => (network === undefined ? open(id) : openRef(id, network))}
+                examples={PROJECT_EXAMPLES}
+                onExample={openExample}
+              />
+            </div>
           </main>
         </OperandHints.Provider>
 
         {layout.showBottom && (
           <>
             <Splitter direction="horizontal" label={s.resizePanel} onResize={(d, done) => resize("bottom", d, done)} />
-            <BottomPanel s={s} problems={problems} log={log} onJump={jump} select={bottomTab} />
+            <Inspector
+              s={s}
+              t={t}
+              problems={problems}
+              log={log}
+              onJump={jump}
+              select={inspect}
+              project={project}
+              block={block}
+              onRename={(name) => ps.update((p) => ({ ...p, name }))}
+              onOpenRef={openRef}
+              connected={connected}
+              state={plcState}
+              fault={fault}
+              server={server || targetName}
+              cpuName={theCpu.name}
+            />
           </>
         )}
 
         <footer className="statusbar">
-          <span className="status-project" title={file?.path}>
-            {dirty && doc.saved !== null ? "● " : ""}
-            {project.name || "?"}
-            {file && <span className="muted"> · {file.name}</span>}
-          </span>
-          {block && (
-            <span className="muted">
-              {blockTitle(block)} · {LANGUAGE_SHORT[block.language]}
-            </span>
-          )}
-          <span className="status-grow" />
-          <button
-            className={`status-problems${allProblems.length > 0 ? " has" : ""}`}
-            onClick={() => {
-              setLayout((l) => ({ ...l, showBottom: true }));
-              setBottomTab({ tab: "problems", seq: Date.now() });
-            }}
-          >
-            {allProblems.length > 0 ? `⚠ ${allProblems.length} ${s.problems}` : `✓ ${s.noProblems}`}
+          <button className="sb-portal" onClick={() => setPortal(true)}>
+            <span aria-hidden>◂</span> {t.portalView}
           </button>
-          <span className="muted">{theCpu.name}</span>
-          <span className={`status-dot ${connection}`} aria-hidden />
-          <span>{connected ? server || targetName : connection === "connecting" ? s.connecting : s.notConnected}</span>
-          {connected && <span className={`status-state ${plcState.toLowerCase()}`}>{plcState}</span>}
-          {connected && (
-            <span className="scans">
-              {scanCount.toLocaleString()} {s.scans}
+          <button className={`sb-tab${view === null ? " active" : ""}`} onClick={() => setView(null)}>
+            <span className="sb-tab-icon" aria-hidden>
+              ▦
+            </span>
+            {t.splitEditor}
+          </button>
+          {tabs.filter(exists).map((id) => {
+            const l = tabLabel(id);
+            const n = problemCounts.get(id) ?? 0;
+            return (
+              <span key={id} className={`sb-tab${id === view ? " active" : ""}`}>
+                <button className="sb-tab-open" onClick={() => open(id)} onAuxClick={(e) => e.button === 1 && closeTab(id)} title={l.name}>
+                  <span className={`tree-badge ${l.cls}`}>{l.badge}</span>
+                  {l.name}
+                  {n > 0 && <span className="tree-problems">✖</span>}
+                </button>
+                <button className="sb-tab-close" onClick={() => closeTab(id)} title={s.closeTab} aria-label={`${s.closeTab} ${l.name}`}>
+                  ×
+                </button>
+              </span>
+            );
+          })}
+          <span className="status-grow" />
+          {lastLog && (
+            <span className={`sb-message ${lastLog.level}`} title={lastLog.text}>
+              {lastLog.level === "error" ? "✖" : "✔"} {lastLog.text}
             </span>
           )}
-          <span className="muted">v{VERSION}</span>
+          <button className={`status-problems${allProblems.length > 0 ? " has" : ""}`} onClick={() => showInfo("compile")}>
+            {allProblems.length > 0 ? `✖ ${allProblems.length}` : "✔ 0"}
+          </button>
+          <span className={`status-dot ${connection}`} aria-hidden />
+          <span>{connected ? `${server || targetName} · ${plcState}` : connection === "connecting" ? s.connecting : s.notConnected}</span>
         </footer>
       </div>
-
-      {showKeys && <ShortcutsDialog s={s} mac={shortcut("") !== "Ctrl+"} onClose={() => setShowKeys(false)} />}
-      {creating && <NewProjectDialog s={s} onCreate={createProject} onClose={() => setCreating(false)} />}
+      {dialogs}
     </>
   );
 }

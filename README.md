@@ -62,7 +62,7 @@ No real PLC is needed: PLCloud is for writing programs and testing them in the s
 
 ### 🪟 The workspace
 
-PLCloud works like the classic S7-200 programming software. **File → New** asks for a project name, the **CPU type** (221, 222, 224, 224XP, 226) and the language (LAD, FBD or STL).
+PLCloud has a portal-style workspace. It starts in the **portal view** (Start, Devices & networks, PLC programming, Online & Diagnostics). **Project view** has the project tree and details view on the left and the editor in the middle. On the right are the task cards (Instructions, Testing, Tasks, Libraries), and the inspector window (Properties, Info with compile results and cross-references, Diagnostics) is below. **Project → New** asks for a project name, the **CPU type** (221, 222, 224, 224XP, 226) and the language (LAD, FBD or STL).
 
 | Area | What it does |
 |---|---|
@@ -194,7 +194,7 @@ Gerçek bir PLC gerekmez: PLCloud program yazmak ve simülatörde test etmek iç
 
 ### 🪟 Çalışma alanı
 
-PLCloud, klasik S7-200 programlama yazılımı gibi çalışır. **Dosya → Yeni** proje adını, **CPU tipini** (221, 222, 224, 224XP, 226) ve dili (LAD, FBD veya STL) sorar.
+PLCloud portal tarzı bir çalışma alanına sahiptir. **Portal görünümü** ile açılır (Başlat, Cihazlar ve ağlar, PLC programlama, Çevrimiçi ve tanılama). **Proje görünümünde** solda proje ağacı ve ayrıntı görünümü, ortada editör bulunur. Sağda görev kartları (Komutlar, Test, Görevler, Kütüphaneler), altta ise denetçi penceresi (Özellikler; derleme sonuçları ve çapraz referanslarla Bilgi; Tanılama) yer alır. **Proje → Yeni** proje adını, **CPU tipini** (221, 222, 224, 224XP, 226) ve dili (LAD, FBD veya STL) sorar.
 
 | Alan | Ne işe yarar |
 |---|---|
