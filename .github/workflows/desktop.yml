@@ -1,11 +1,13 @@
 name: Desktop app
 
 # Builds installers for Windows, macOS and Linux and attaches them to a
-# draft GitHub release. Start it by pushing a tag such as v0.1.0, or by hand
-# from the Actions tab.
+# GitHub release. Start it by pushing a tag such as v0.1.0 (a draft release),
+# by pushing to the `release` branch (a published release named after the
+# version in tauri.conf.json), or by hand from the Actions tab.
 on:
   push:
     tags: ["v*"]
+    branches: [release]
   workflow_dispatch:
 
 permissions:
@@ -81,13 +83,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'desktop-v__VERSION__' }}
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: PLCloud ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseCommitish: ${{ github.sha }}
           releaseBody: |
             🖥️ PLCloud desktop app with the PLCloudSim simulator built in. Windows: `…_x64-setup.exe` or `.msi`. macOS: `.dmg` (`aarch64` = Apple Silicon, `x64` = Intel). Linux: `.AppImage`, `.deb` or `.rpm`.
 
             The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them (Windows: *More info → Run anyway*; macOS: right-click → *Open*).
 
             🖥️ PLCloudSim simülatörü yerleşik PLCloud masaüstü uygulaması. Windows: `…_x64-setup.exe` veya `.msi`. macOS: `.dmg`. Linux: `.AppImage`, `.deb` veya `.rpm`. Kurulum dosyaları henüz imzalı değil (Windows: *Ek bilgi → Yine de çalıştır*).
-          releaseDraft: true
+          releaseDraft: ${{ github.ref_type == 'tag' }}
           args: ${{ matrix.args }}

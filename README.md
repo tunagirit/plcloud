@@ -115,7 +115,7 @@ npm run tauri dev      # run with hot reload
 npm run tauri build    # installers in src-tauri/target/release/bundle/
 ```
 
-Pushing a `v*` tag builds installers for Windows, macOS and Linux on GitHub Actions and attaches them to a draft release; publish it on the Releases page. They are not code-signed yet, so Windows and macOS will warn on first launch.
+Pushing to the `release` branch builds installers for Windows, macOS and Linux on GitHub Actions and publishes them as a release named after the version in `src-tauri/tauri.conf.json` (a `v*` tag does the same as a draft release). They are not code-signed yet, so Windows and macOS will warn on first launch.
 
 ### 🧱 How it fits together
 
@@ -243,7 +243,7 @@ npm run tauri dev      # anlık yenilemeyle çalıştır
 npm run tauri build    # kurulum dosyaları src-tauri/target/release/bundle/ içinde
 ```
 
-Bir `v*` etiketi gönderildiğinde GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derleyip taslak bir sürüme ekler; Releases sayfasında yayımlayın. Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
+`release` dalına gönderim yapıldığında GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derler ve `src-tauri/tauri.conf.json` içindeki sürüm adıyla yayımlar (bir `v*` etiketi aynısını taslak sürüm olarak yapar). Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
 
 Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder ve FBD blokları PLCloud içinde Structured Text'e çevrilir (*ST'yi göster* ile sonucu görebilirsiniz) ve projenin tamamı tek bir kaynak olarak derlenir; böylece her dil aynı derleyici ve simülatörde çalışır.
 
