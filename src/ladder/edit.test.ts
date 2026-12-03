@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { addBranch, insert, move, remove, removeBranch } from "./edit";
-import { TagLookup, evaluate } from "./evaluate";
 import { layoutRung } from "./layout";
 import type { Element, Network } from "./model";
 
@@ -49,30 +48,6 @@ describe("ladder editing", () => {
   it("refuses to move a parallel into itself", () => {
     const n = addBranch(net(c("a"), q("y")), [], 0, 1).network;
     expect(move(n, [n.elements[0].id], [0, 1], 0)).toBe(n);
-  });
-});
-
-describe("power flow", () => {
-  it("follows contacts and branches", () => {
-    const rung = [{ kind: "parallel", id: "p", branches: [[c("a")], [c("b", "b", "nc")]] } as Element, c("x"), q("y")];
-    const tags = new TagLookup({ A: { type: "BOOL", value: false }, B: { type: "BOOL", value: false }, X: { type: "BOOL", value: true } });
-    const flow = evaluate(rung, tags);
-    expect(flow.get("a")).toEqual({ in: true, out: false });
-    expect(flow.get("b")).toEqual({ in: true, out: true });
-    expect(flow.get("p")?.out).toBe(true);
-    expect(flow.get("y")).toEqual({ in: true, out: true });
-  });
-
-  it("compares numbers and reads timer outputs", () => {
-    const rung: Element[] = [
-      { kind: "box", id: "cmp", type: "GT", instance: "", pins: { IN1: "Level", IN2: "80.0" } },
-      { kind: "box", id: "t", type: "TON", instance: "T1", pins: { PT: "T#1s" } },
-      q("y"),
-    ];
-    const tags = new TagLookup({ Level: { type: "REAL", value: 81.5 }, "T1.Q": { type: "BOOL", value: false } });
-    const flow = evaluate(rung, tags);
-    expect(flow.get("cmp")?.out).toBe(true);
-    expect(flow.get("t")).toEqual({ in: true, out: false });
   });
 });
 

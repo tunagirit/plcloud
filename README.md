@@ -62,17 +62,18 @@ No real PLC is needed: PLCloud is for writing programs and testing them in the s
 
 ### 🪟 The workspace
 
-PLCloud has a portal-style workspace. It starts in the **portal view**: Start (Existing project, New project, Ready projects), Devices & networks (Show all devices, Change device) and PLC programming, with **Settings** (interface language) at the bottom left. **New project** is a step-by-step wizard: name, author, comment, PLC family, CPU from the hardware catalog, language, summary. **Project view** has the project tree and details view on the left and the editor in the middle. On the right are the task cards (Instructions, Testing, Tasks, Libraries), and the inspector window (Properties, Info with compile results and cross-references, Diagnostics) is below. **Change device** opens the hardware catalog: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs with their I/O, memory, interfaces, signal modules, HSC/PTO and F/T variants (typical datasheet values). Programs use the S7-200 instruction set on every CPU for now; the simulator gets the I/O of the selected CPU (32 DI / 32 DQ / 4 AI / 2 AQ of simulated signal modules for CPUs without on-board I/O).
+PLCloud starts in the **portal view**: Start (Existing project, New project, Ready projects), Devices & networks (Show all devices, Change device) and PLC programming, with **Settings** (interface language) at the bottom left. **New project** is a step-by-step wizard: name, author, comment, PLC family, CPU from the hardware catalog, summary. **Change device** opens the hardware catalog: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs with their I/O, memory, interfaces, signal modules, HSC/PTO and F/T variants (typical datasheet values). The simulator gets the I/O of the selected CPU (32 DI / 32 DQ / 4 AI / 2 AQ of simulated signal modules for CPUs without on-board I/O).
+
+The **project view** is being rebuilt step by step. For now it has the main program **Main [OB1]** in ladder (LAD) with **contacts and coils** only:
 
 | Area | What it does |
 |---|---|
-| **Menu bar** | File (new, open, save, examples), Edit, View, PLC (download, RUN, STOP, CPU type, communication), Debug (program status, simulator), Help |
-| **Toolbar** | New, open, save, undo/redo, **⬇ Download**, **▶ RUN**, **■ STOP**, **👁 Program status**, **🧪 PLCloudSim** (opens the simulator window) |
-| **Tree** (left) | The project with *Program block* (MAIN, subroutines SBR_0 …), *Symbol table*, *Status chart*, *Data block*, *System block* (CPU); below it the *Instructions* (bit logic, compare, counters, math, move, timers, call subroutine): click to insert or drag onto a wire |
-| **Editor** (middle) | Program blocks and tables open in tabs |
-| **PLCloudSim** (own window) | The separate simulator app: the CPU with its SF/RUN/STOP LEDs and RUN/STOP switch, a switch for every input, a LED for every output and sliders for the analog channels. Keep it next to PLCloud |
-
-Drag the border of the tree to resize it; the layout is remembered.
+| **Menu bar** | Project (open, save, portal view), Edit (undo/redo), Online (download, RUN, STOP), Options (language); **⬇ Download** on the right |
+| **Project tree** (left) | The project, the CPU and Main [OB1] |
+| **Editor** (middle) | The networks of Main |
+| **Instructions** (right) | Normally open / normally closed contact, NOT, positive / negative edge (P / N), output coil, set coil (S), reset coil (R) |
+| **Testing** (right) | Download, RUN / STOP, the state of the CPU |
+| **Info** (bottom) | Errors of the program and messages |
 
 ### 🚀 Getting Started
 
@@ -91,21 +92,15 @@ npm run sim
 npm run dev
 ```
 
-Everything you write is one **project** for one S7-200 CPU: the main program **MAIN**, any number of subroutines (**SBR_0**, **SBR_1** …), each in LAD or FBD, and the **symbol table**. Use addresses directly (`I0.0`, `Q0.1`, `M0.0`, `VW10`, `AIW0`, `T37`, `C0`, `SM0.5`) or give them names in the symbol table (`Start = I0.0`). **Ready projects** (and *Project → Examples*) has 10 example programs: motor start/stop, traffic light, star-delta starter, forward/reverse motor, conveyor with box counter, tank level control, car park counter, garage door, temperature control and an acknowledged alarm.
+**Drag** a contact or coil from the instruction list onto a network: a dashed square shows where it goes. Left or right of an element puts it in series, **below an element makes a parallel branch** (an OR; below a coil: a second output). Contacts always go before the coils. Type the address above the element (`I0.0`, `Q0.0`, `M0.0`, `SM0.5`). Elements in the network can be dragged the same way; click one and press **Delete** to remove it. Double-clicking an instruction inserts it after the selected element. See [docs/ladder.md](docs/ladder.md).
 
-Press **⬇ Download**: the program is checked, PLCloud opens the **PLCloudSim** window (allow pop-ups if the browser asks), loads the program into it and asks whether to switch to **RUN**. Then flip the input switches in PLCloudSim and watch the output LEDs. **👁 Program status** shows the power flow in the editor. In the **status chart** you see addresses live, write new values or force them (**F**).
+**Ready projects** has 10 example programs with contacts and coils: motor start/stop (self-holding), motor with set/reset, forward/reverse motor, two-hand control, tank filling, garage door, conveyor, alarm with acknowledge, toggle light and quiz buzzer.
 
-Timers work as on the S7-200: `TON`/`TOF` T37 – T63 count in 100 ms (`PT = 50` is 5 s), T33 – T36 in 10 ms, T32 in 1 ms; retentive `TONR` T5 – T31 in 100 ms. `T37` in a contact is the timer bit, in a word operand its current value. Counters are `C0` – `C255` (`CTU`, `CTD`, `CTUD`). A reset coil `─(R)─` on `T37` or `C0` resets it.
+Press **⬇ Download**: the program is checked, PLCloud opens the **PLCloudSim** window (allow pop-ups if the browser asks), loads the program into it and asks whether to switch to **RUN**. Then flip the input switches in PLCloudSim and watch the output LEDs.
 
-Ladder works with the keyboard as in the classic LAD editors: **F2** normally open contact, **F3** normally closed contact, **F7** coil, **F8**/**F9** open/close a branch, **Ctrl+R** new network, arrow keys to move, Enter or typing to write the operand; **F1** lists all shortcuts. With the mouse: click a wire, then pick a contact, coil or box, or drag it from the instruction tree onto a wire. **⑂ Branch** puts a parallel branch around the selected elements (Shift+click selects several). See [docs/ladder.md](docs/ladder.md). FBD works the same way with blocks: click an input, then `&`, `≥1`, `=`, a timer or any other block. See [docs/fbd.md](docs/fbd.md). STL (statement list) is written line by line (`LD I0.0`, `A I0.1`, `= Q0.0`); *View → Convert block to STL* turns a LAD block into STL. See [docs/stl.md](docs/stl.md).
+Projects are saved as one `.plc200.json` file.
 
-Projects are saved as one `.plc200.json` file. See [docs/projects.md](docs/projects.md).
-
-To use the native PLCloudSim server instead of the PLCloudSim window, start it and choose *PLC → Communication → PLCloudSim on this computer*. While developing, PLCloud opens the PLCloudSim app from `http://localhost:5174/` (`npm run dev` in `plcloudsim/app`).
-
-```bash
-cd ../plcloudsim && cargo run -p plcloudsim-server
-```
+While developing, PLCloud opens the PLCloudSim app from `http://localhost:5174/` (`npm run dev` in `plcloudsim/app`).
 
 Other commands: `npm test` (unit tests), `npm run typecheck`, `npm run build` (static site in `dist/`).
 
@@ -194,17 +189,18 @@ Gerçek bir PLC gerekmez: PLCloud program yazmak ve simülatörde test etmek iç
 
 ### 🪟 Çalışma alanı
 
-PLCloud portal tarzı bir çalışma alanına sahiptir. **Portal görünümü** ile açılır (Başlat, Cihazlar ve ağlar, PLC programlama, Çevrimiçi ve tanılama). **Proje görünümünde** solda proje ağacı ve ayrıntı görünümü, ortada editör bulunur. Sağda görev kartları (Komutlar, Test, Görevler, Kütüphaneler), altta ise denetçi penceresi (Özellikler; derleme sonuçları ve çapraz referanslarla Bilgi; Tanılama) yer alır. **Proje → Yeni** proje adını, **CPU tipini** (221, 222, 224, 224XP, 226) ve dili (LAD, FBD veya STL) sorar.
+PLCloud **portal görünümü** ile açılır: Başlat (Mevcut proje, Yeni proje, Hazır projeler), Cihazlar ve ağlar (Tüm cihazları göster, Cihazı değiştir) ve PLC programlama; sol altta **Ayarlar** (arayüz dili). **Yeni proje** adım adım bir sihirbazdır: ad, yazar, açıklama, PLC ailesi, donanım kataloğundan CPU, özet. **Cihazı değiştir** donanım kataloğunu açar: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 ve S7-400 CPU'ları giriş/çıkışları, bellekleri, arayüzleri, sinyal modülleri, HSC/PTO ve F/T çeşitleriyle (veri sayfalarındaki tipik değerler). Simülatör seçilen CPU'nun giriş/çıkışlarını alır (dahili G/Ç'si olmayan CPU'larda 32 DI / 32 DQ / 4 AI / 2 AQ simüle sinyal modülü).
+
+**Proje görünümü** adım adım yeniden kuruluyor. Şimdilik ana program **Main [OB1]** ladder (LAD) ile ve yalnızca **kontak ve bobinlerle** yazılır:
 
 | Alan | Ne işe yarar |
 |---|---|
-| **Menü çubuğu** | Dosya (yeni, aç, kaydet, örnekler), Düzenle, Görünüm, PLC (yükle, RUN, STOP, CPU tipi, iletişim), Hata ayıklama (program durumu, simülatör), Yardım |
-| **Araç çubuğu** | Yeni, aç, kaydet, geri al/yinele, **⬇ Yükle**, **▶ RUN**, **■ STOP**, **👁 Program durumu**, **🧪 PLCloudSim** (simülatör penceresini açar) |
-| **Ağaç** (sol) | *Program bloğu* (MAIN, alt programlar SBR_0 …), *Sembol tablosu*, *Durum tablosu*, *Veri bloğu*, *Sistem bloğu* (CPU) ile proje; altında *Komutlar* (bit mantığı, karşılaştırma, sayıcılar, matematik, taşıma, zamanlayıcılar, alt program çağırma): tıklayınca eklenir ya da bir tele sürüklenir |
-| **Editör** (orta) | Program blokları ve tablolar sekmelerde açılır |
-| **PLCloudSim** (kendi penceresi) | Ayrı simülatör uygulaması: SF/RUN/STOP LED'leri ve RUN/STOP anahtarıyla CPU, her giriş için bir anahtar, her çıkış için bir LED, analog kanallar için sürgüler. PLCloud'un yanında açık tutun |
-
-Ağacın kenarını sürükleyerek boyutlandırın; yerleşim hatırlanır.
+| **Menü çubuğu** | Proje (aç, kaydet, portal görünümü), Düzenle (geri al/yinele), Çevrimiçi (yükle, RUN, STOP), Seçenekler (dil); sağda **⬇ Cihaza yükle** |
+| **Proje ağacı** (sol) | Proje, CPU ve Main [OB1] |
+| **Editör** (orta) | Main'in network'leri |
+| **Komutlar** (sağ) | Normalde açık / normalde kapalı kontak, NOT, pozitif / negatif kenar (P / N), çıkış bobini, set bobini (S), reset bobini (R) |
+| **Test** (sağ) | Yükleme, RUN / STOP, CPU'nun durumu |
+| **Bilgi** (alt) | Programdaki hatalar ve mesajlar |
 
 ### 🚀 Başlarken
 
@@ -223,21 +219,15 @@ npm run sim
 npm run dev
 ```
 
-Yazdığınız her şey tek bir S7-200 CPU için bir **proje**dir: ana program **MAIN**, istediğiniz kadar alt program (**SBR_0**, **SBR_1** …), her biri LAD veya FBD ile, bir de **sembol tablosu**. Adresleri doğrudan kullanın (`I0.0`, `Q0.1`, `M0.0`, `VW10`, `AIW0`, `T37`, `C0`, `SM0.5`) ya da sembol tablosunda onlara ad verin (`Start = I0.0`). *Dosya → Örnekler* altında motor kontrolü, trafik lambası ve FBD ile motor kontrolü vardır.
+Komut listesinden bir kontağı ya da bobini network'e **sürükleyin**: kesikli bir kare nereye konacağını gösterir. Bir elemanın soluna ya da sağına bırakmak onu seri bağlar, **bir elemanın altına bırakmak paralel kol yapar** (VEYA; bir bobinin altına: ikinci çıkış). Kontaklar her zaman bobinlerden önce gelir. Adresi elemanın üstüne yazın (`I0.0`, `Q0.0`, `M0.0`, `SM0.5`). Network'teki elemanlar da aynı şekilde sürüklenir; birine tıklayıp **Delete** ile silin. Bir komuta çift tıklamak onu seçili elemanın sağına ekler. Ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında.
 
-**⬇ Yükle**'ye basın: program denetlenir, PLCloud **PLCloudSim** penceresini açar (tarayıcı sorarsa açılır pencerelere izin verin), programı ona yükler ve **RUN**'a geçilsin mi diye sorar. Ardından PLCloudSim'de giriş anahtarlarını açıp kapatın ve çıkış LED'lerini izleyin. **👁 Program durumu** editörde enerji akışını gösterir. **Durum tablosunda** adresleri canlı görür, yeni değer yazar veya zorlarsınız (**F**).
+**Hazır projeler** altında kontak ve bobinlerle 10 örnek program vardır: motor başlat/durdur (mühürleme), set/reset ile motor, ileri-geri motor, çift el kumandası, tank doldurma, garaj kapısı, konveyör, onaylı alarm, tek butonla lamba ve yarışma butonu.
 
-Zamanlayıcılar S7-200'deki gibidir: `TON`/`TOF` T37 – T63 100 ms ile sayar (`PT = 50` 5 s'dir), T33 – T36 10 ms, T32 1 ms; kalıcı `TONR` T5 – T31 100 ms. Bir kontakta `T37` zamanlayıcı bitidir, word operandında güncel değeridir. Sayıcılar `C0` – `C255`'tir (`CTU`, `CTD`, `CTUD`). `T37` veya `C0` üzerindeki reset bobini `─(R)─` onu sıfırlar.
+**⬇ Cihaza yükle**'ye basın: program denetlenir, PLCloud **PLCloudSim** penceresini açar (tarayıcı sorarsa açılır pencerelere izin verin), programı ona yükler ve **RUN**'a geçilsin mi diye sorar. Ardından PLCloudSim'de giriş anahtarlarını açıp kapatın ve çıkış LED'lerini izleyin.
 
-Ladder, klasik LAD editörlerindeki gibi klavyeyle kullanılır: **F2** normalde açık kontak, **F3** normalde kapalı kontak, **F7** bobin, **F8**/**F9** dal aç/kapat, **Ctrl+R** yeni network, ok tuşlarıyla gezinme, Enter ya da yazmaya başlayarak operand girme; **F1** tüm kısayolları listeler. Fareyle: bir tele tıklayın, ardından bir kontak, bobin veya kutu seçin ya da onu komut ağacından bir tele sürükleyin. **⑂ Dal** seçili elemanların etrafına paralel bir dal ekler (Shift+tık ile birden fazla eleman seçilir). Ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında. FBD bloklarla aynı şekilde çalışır: bir girişe tıklayın, ardından `&`, `≥1`, `=`, bir zamanlayıcı ya da başka bir blok seçin. Ayrıntılar [docs/fbd.md](docs/fbd.md) dosyasında. STL (komut listesi) satır satır yazılır (`LD I0.0`, `A I0.1`, `= Q0.0`); *Görünüm → Bloğu STL'ye dönüştür* bir LAD bloğunu STL'ye çevirir. Ayrıntılar [docs/stl.md](docs/stl.md) dosyasında.
+Projeler tek bir `.plc200.json` dosyası olarak kaydedilir.
 
-Projeler tek bir `.plc200.json` dosyası olarak kaydedilir. Ayrıntılar [docs/projects.md](docs/projects.md) dosyasında.
-
-PLCloudSim penceresi yerine yerel PLCloudSim sunucusunu kullanmak için onu başlatın ve *PLC → İletişim → Bu bilgisayardaki PLCloudSim* seçeneğini seçin. Geliştirme sırasında PLCloud, PLCloudSim uygulamasını `http://localhost:5174/` adresinden açar (`plcloudsim/app` içinde `npm run dev`).
-
-```bash
-cd ../plcloudsim && cargo run -p plcloudsim-server
-```
+Geliştirme sırasında PLCloud, PLCloudSim uygulamasını `http://localhost:5174/` adresinden açar (`plcloudsim/app` içinde `npm run dev`).
 
 Diğer komutlar: `npm test` (birim testleri), `npm run typecheck`, `npm run build` (`dist/` içinde statik site).
 

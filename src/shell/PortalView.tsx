@@ -6,14 +6,14 @@ import { type ReactNode, useState } from "react";
 import type { Lang, Strings } from "../i18n/strings";
 import type { TiaStrings } from "../i18n/tia";
 import { type Language, type Project, blockName, blockTitle, cpu as cpuOf } from "../project/model";
-import { CpuSummary } from "../project/Dialogs";
+import { CpuSummary } from "../project/CpuSummary";
 import { DeviceCatalog } from "../project/DeviceCatalog";
 import type { ExampleProject } from "../project/examples";
-import { LANGUAGE_SHORT } from "../project/Navigator";
+import { Logo } from "./Logo";
 import { CPUS, CPU_FAMILIES, type CpuFamily, DEFAULT_CPU, cpuOf as cpuById } from "../project/s7200";
 
 type Portal = "start" | "devices" | "programming" | "settings";
-type Action = "existing" | "create" | "ready" | "devices" | "change" | "objects" | "addBlock" | "language";
+type Action = "existing" | "create" | "ready" | "devices" | "change" | "objects" | "language";
 
 export interface PortalViewProps {
   s: Strings;
@@ -30,13 +30,12 @@ export interface PortalViewProps {
   examples: ExampleProject[];
   onExample(index: number): void;
   onCpu(cpu: string): void;
-  onAddBlock(): void;
 }
 
 const ACTIONS: Record<Portal, Action[]> = {
   start: ["existing", "create", "ready"],
   devices: ["devices", "change"],
-  programming: ["objects", "addBlock"],
+  programming: ["objects"],
   settings: ["language"],
 };
 
@@ -58,7 +57,6 @@ export function PortalView(p: PortalViewProps) {
     devices: t.showDevices,
     change: t.changeDevice,
     objects: t.showObjects,
-    addBlock: t.addNewBlock,
     language: t.uiLanguage,
   };
   const go = (k: Portal) => {
@@ -70,12 +68,14 @@ export function PortalView(p: PortalViewProps) {
     <div className="portal">
       <header className="portal-head">
         <span className="portal-brand">
-          <strong>PLCloud</strong>
-          <span>Engineering · v{p.version}</span>
+          <Logo size={44} />
+          <span className="portal-brand-text">
+            <span>Engineering</span>
+            <span className="muted">v{p.version}</span>
+          </span>
         </span>
         <span className="portal-claim">
-          <span>Automation</span>
-          <strong>PORTAL</strong>
+          <strong>PLCloud</strong>
         </span>
       </header>
       <div className="portal-body">
@@ -194,19 +194,11 @@ export function PortalView(p: PortalViewProps) {
                   <tr key={b.id} onDoubleClick={() => p.onProjectView(b.id)} title={blockTitle(b)}>
                     <td>{blockName(b)}</td>
                     <td>{b.kind === "main" ? `OB${b.number}` : `SBR${b.number}`}</td>
-                    <td>{LANGUAGE_SHORT[b.language]}</td>
+                    <td>LAD</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          )}
-          {action === "addBlock" && (
-            <div className="portal-form">
-              <p className="portal-text">{s.addSubroutine}</p>
-              <button className="primary" onClick={p.onAddBlock}>
-                {t.addNewBlock}
-              </button>
-            </div>
           )}
         </section>
       </div>
@@ -214,7 +206,7 @@ export function PortalView(p: PortalViewProps) {
   );
 }
 
-const STEPS = ["name", "author", "comment", "family", "cpu", "language", "summary"] as const;
+const STEPS = ["name", "author", "comment", "family", "cpu", "summary"] as const;
 
 /** The new project, asked one question at a time. */
 function Wizard(p: PortalViewProps) {
@@ -225,7 +217,6 @@ function Wizard(p: PortalViewProps) {
   const [comment, setComment] = useState("");
   const [family, setFamily] = useState<CpuFamily>("S7-200");
   const [cpu, setCpu] = useState(DEFAULT_CPU);
-  const [language, setLanguage] = useState<Language>("ladder");
   const kind = STEPS[step];
   const last = step === STEPS.length - 1;
   const canNext = kind !== "name" || name.trim() !== "";
@@ -237,21 +228,15 @@ function Wizard(p: PortalViewProps) {
     p.onCreate({
       name: name.trim(),
       cpu,
-      language,
+      language: "ladder",
       comment: [author.trim() && `${t.author}: ${author.trim()}`, comment.trim()].filter(Boolean).join("\n"),
     });
-  const languages: [Language, string, string][] = [
-    ["ladder", "LAD", t.languageLad],
-    ["fbd", "FBD", t.languageFbd],
-    ["stl", "STL", t.languageStl],
-  ];
   const title: Record<(typeof STEPS)[number], string> = {
     name: t.stepName,
     author: t.stepAuthor,
     comment: t.stepComment,
     family: t.stepFamily,
     cpu: t.stepCpu,
-    language: t.stepLanguage,
     summary: t.stepSummary,
   };
 
@@ -290,17 +275,6 @@ function Wizard(p: PortalViewProps) {
           </div>
         )}
         {kind === "cpu" && <DeviceCatalog key={family} t={t} value={cpu} family={family} onSelect={setCpu} compact />}
-        {kind === "language" && (
-          <div className="wizard-choices">
-            {languages.map(([l, short, text]) => (
-              <label key={l} className={`wizard-choice${language === l ? " selected" : ""}`}>
-                <input type="radio" name="language" checked={language === l} onChange={() => setLanguage(l)} />
-                <b>{short}</b>
-                <span>{text}</span>
-              </label>
-            ))}
-          </div>
-        )}
         {kind === "summary" && (
           <table className="details-table wizard-summary">
             <tbody>
@@ -324,7 +298,7 @@ function Wizard(p: PortalViewProps) {
               </tr>
               <tr>
                 <th>{t.language}</th>
-                <td>{LANGUAGE_SHORT[language]}</td>
+                <td>LAD</td>
               </tr>
             </tbody>
           </table>

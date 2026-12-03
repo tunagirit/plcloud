@@ -1,310 +1,94 @@
-// Ready-made projects of the portal view (Start → Ready projects).
+// Ready-made projects of the portal view (Start → Ready projects). For now
+// they use only contacts and coils, like the editor.
 
 import { type Element, newId } from "../ladder/model";
 import { type Project, type ProjectBlock, createBlock, newProject } from "./model";
-import type { Symbol } from "./s7200";
 
-const sym = (name: string, address: string, comment = ""): Symbol => ({ name, address, comment });
-
-// Ladder helpers
 const no = (operand: string): Element => ({ kind: "contact", id: newId(), type: "no", operand });
 const nc = (operand: string): Element => ({ kind: "contact", id: newId(), type: "nc", operand });
-const pos = (operand: string): Element => ({ kind: "contact", id: newId(), type: "pos", operand });
+/** Positive edge of the power flow before it (S7-200 P contact). */
+const pos = (): Element => ({ kind: "contact", id: newId(), type: "pos", operand: "" });
 const coil = (operand: string): Element => ({ kind: "coil", id: newId(), type: "out", operand });
-const reset = (operand: string): Element => ({ kind: "coil", id: newId(), type: "reset", operand });
 const set = (operand: string): Element => ({ kind: "coil", id: newId(), type: "set", operand });
-const cmp = (type: string, a: string, b: string): Element => box(type, "", { IN1: a, IN2: b });
-const box = (type: string, instance: string, pins: Record<string, string> = {}): Element => ({ kind: "box", id: newId(), type, instance, pins });
+const reset = (operand: string): Element => ({ kind: "coil", id: newId(), type: "reset", operand });
 const par = (...branches: Element[][]): Element => ({ kind: "parallel", id: newId(), branches });
-const net = (title: string, elements: Element[], comment = "") => ({ id: newId(), title, comment, elements });
+/** Turkish texts of the examples, by their English text. */
+const TR: Record<string, string> = {
+  "Motor start/stop": "Motor başlat/durdur",
+  "I0.0 = START, I0.1 = STOP, Q0.0 = motor, Q0.1 = 'stopped' lamp.": "I0.0 = BAŞLAT, I0.1 = DURDUR, Q0.0 = motor, Q0.1 = 'durdu' lambası.",
+  "Motor": "Motor",
+  "START switches the motor on; the Q0.0 contact keeps it on (self-holding) until STOP is pressed.": "BAŞLAT motoru çalıştırır; Q0.0 kontağı DURDUR'a basılana kadar onu tutar (mühürleme).",
+  "Stopped lamp": "Durdu lambası",
+  "On while the motor is off.": "Motor dururken yanar.",
+  "Motor with set/reset": "Set/reset ile motor",
+  "I0.0 = START, I0.1 = STOP, Q0.0 = motor.": "I0.0 = BAŞLAT, I0.1 = DURDUR, Q0.0 = motor.",
+  "Start": "Başlat",
+  "S sets Q0.0 and leaves it on.": "S, Q0.0'ı set eder ve açık bırakır.",
+  "Stop": "Durdur",
+  "R comes later in the scan, so STOP wins when both are pressed.": "R taramada sonra geldiği için ikisine birden basılınca DURDUR kazanır.",
+  "Forward / reverse motor": "İleri-geri motor",
+  "I0.0 = FORWARD, I0.1 = REVERSE, I0.2 = STOP, I0.3 / I0.4 = limit switches, Q0.0 = forward, Q0.1 = reverse.": "I0.0 = İLERİ, I0.1 = GERİ, I0.2 = DURDUR, I0.3 / I0.4 = sınır anahtarları, Q0.0 = ileri, Q0.1 = geri.",
+  "Forward": "İleri",
+  "Never together with reverse (Q0.1 opens the circuit).": "Asla geri ile birlikte çalışmaz (Q0.1 devreyi açar).",
+  "Reverse": "Geri",
+  "Never together with forward.": "Asla ileri ile birlikte çalışmaz.",
+  "Two-hand control": "Çift el kumandası",
+  "I0.0 / I0.1 = left and right button, I0.2 = emergency stop, Q0.0 = press, Q0.1 = ready lamp.": "I0.0 / I0.1 = sol ve sağ buton, I0.2 = acil stop, Q0.0 = pres, Q0.1 = hazır lambası.",
+  "Press": "Pres",
+  "Both hands on the buttons and no emergency stop.": "İki el butonlarda ve acil stop basılı değil.",
+  "Ready": "Hazır",
+  "No button held and no emergency stop.": "Hiçbir butona basılı değil ve acil stop yok.",
+  "Tank filling": "Tank doldurma",
+  "I0.0 = low level sensor (1 = water above), I0.1 = high level sensor, Q0.0 = pump, Q0.1 = empty lamp, Q0.2 = full lamp.": "I0.0 = alt seviye sensörü (1 = su üstünde), I0.1 = üst seviye sensörü, Q0.0 = pompa, Q0.1 = boş lambası, Q0.2 = dolu lambası.",
+  "Pump on": "Pompa çalış",
+  "The level dropped below the low sensor.": "Seviye alt sensörün altına indi.",
+  "Pump off": "Pompa dur",
+  "The tank is full.": "Tank dolu.",
+  "Empty lamp": "Boş lambası",
+  "Full lamp": "Dolu lambası",
+  "Garage door": "Garaj kapısı",
+  "I0.0 = OPEN, I0.1 = CLOSE, I0.2 = open limit, I0.3 = closed limit, I0.4 = photocell (1 = blocked), Q0.0 = motor up, Q0.1 = motor down.": "I0.0 = AÇ, I0.1 = KAPAT, I0.2 = açık sınırı, I0.3 = kapalı sınırı, I0.4 = fotosel (1 = engel var), Q0.0 = motor yukarı, Q0.1 = motor aşağı.",
+  "Open": "Aç",
+  "Runs until the open limit switch.": "Açık sınır anahtarına kadar çalışır.",
+  "Close": "Kapat",
+  "Runs until the closed limit switch; the photocell stops it.": "Kapalı sınır anahtarına kadar çalışır; fotosel durdurur.",
+  "Conveyor": "Konveyör",
+  "I0.0 = START, I0.1 = STOP, I0.2 = emergency stop, I0.3 = box at the end, Q0.0 = conveyor motor, Q0.1 = 'take the box' lamp.": "I0.0 = BAŞLAT, I0.1 = DURDUR, I0.2 = acil stop, I0.3 = sonda kutu var, Q0.0 = konveyör motoru, Q0.1 = 'kutuyu al' lambası.",
+  "Stops when a box reaches the end or STOP / emergency stop is pressed.": "Kutu sona gelince ya da DURDUR / acil stop basılınca durur.",
+  "Box lamp": "Kutu lambası",
+  "Alarm with acknowledge": "Onaylı alarm",
+  "I0.0 = fault, I0.1 = acknowledge, I0.2 = lamp test, Q0.0 = alarm lamp, Q0.1 = horn, M0.0 = stored alarm.": "I0.0 = arıza, I0.1 = onay, I0.2 = lamba testi, Q0.0 = alarm lambası, Q0.1 = korna, M0.0 = hafızadaki alarm.",
+  "Store": "Hafızaya al",
+  "A new fault is stored in M0.0.": "Yeni arıza M0.0'da saklanır.",
+  "Horn off": "Korna sustur",
+  "Acknowledge switches the horn off.": "Onay kornayı susturur.",
+  "Clear": "Temizle",
+  "The alarm is cleared when acknowledged and the fault is gone.": "Onaylanınca ve arıza geçince alarm silinir.",
+  "Lamp": "Lamba",
+  "Blinks (SM0.5) while stored; the lamp test switches it on.": "Hafızadayken yanıp söner (SM0.5); lamba testi yakar.",
+  "Toggle light": "Tek butonla lamba",
+  "I0.0 = push button, Q0.0 = lamp, M0.0 = one-scan pulse.": "I0.0 = buton, Q0.0 = lamba, M0.0 = bir taramalık darbe.",
+  "Pulse": "Darbe",
+  "P passes power for one scan when I0.0 is pressed.": "I0.0'a basılınca P bir tarama boyunca enerji geçirir.",
+  "Toggle": "Değiştir",
+  "Pulse and lamp off → on; no pulse and lamp on → stays on.": "Darbe varken lamba sönükse → yanar; darbe yokken yanıksa → yanık kalır.",
+  "Quiz buzzer": "Yarışma butonu",
+  "I0.0–I0.2 = player buttons, I0.3 = reset, Q0.0–Q0.2 = player lamps, Q0.3 = buzzer.": "I0.0–I0.2 = yarışmacı butonları, I0.3 = sıfırla, Q0.0–Q0.2 = yarışmacı lambaları, Q0.3 = buzzer.",
+  "Player 1": "Yarışmacı 1",
+  "Player 2": "Yarışmacı 2",
+  "Player 3": "Yarışmacı 3",
+  "Buzzer": "Buzzer",
+};
+let lang: "en" | "tr" = "en";
+const L = (text: string) => (lang === "tr" ? (TR[text] ?? text) : text);
 
-function ladder(kind: "main" | "sbr", number: number, comment: string, networks: ReturnType<typeof net>[]): ProjectBlock {
-  const b = createBlock(kind, number, "ladder");
-  if (b.language !== "ladder") throw new Error("unreachable");
-  return { ...b, program: { ...b.program, comment, networks } };
-}
+const net = (title: string, comment: string, elements: Element[]) => ({ id: newId(), title: L(title), comment: L(comment), elements });
 
-/** Start/stop with self-holding, a run-on timer, a part counter and a blinking alarm lamp. */
-function motor(): Project {
-  const p = newProject("Motor control", "224 DC/DC/DC");
-  p.comment = "Start/stop with self-holding, a delay timer (T37), a part counter (C0) and a blinking lamp (SM0.5).";
-  p.symbols = [
-    sym("Start", "I0.0", "push button START (NO)"),
-    sym("Stop", "I0.1", "push button STOP (NC: 1 = not pressed)"),
-    sym("Sensor", "I0.2", "part sensor"),
-    sym("ResetCount", "I0.3", "reset the counter"),
-    sym("Motor", "Q0.0", "motor contactor"),
-    sym("Ready", "Q0.1", "motor has run for 5 s"),
-    sym("BatchDone", "Q0.2", "5 parts counted"),
-    sym("Lamp", "Q0.3", "blinks while the batch is done"),
-    sym("Delay", "T37", "5 s delay (100 ms timer: PT 50)"),
-    sym("Parts", "C0", "part counter"),
-    sym("Count", "VW0", "copy of the counter value"),
-  ];
-  p.chart = ["Start", "Stop", "Motor", "Delay", "T37.ET", "Parts", "C0.CV", "Count"].map((address) => ({ address, format: "auto" as const }));
-  p.blocks = [
-    ladder("main", 1, "Main program: runs once every scan.", [
-      net("Motor start/stop", [par([no("Start")], [no("Motor")]), no("Stop"), coil("Motor")], "Press START (I0.0): the motor runs until STOP (I0.1) is pressed."),
-      net("Delay", [no("Motor"), box("TON", "Delay", { PT: "50" })], "T37 is a 100 ms timer: PT 50 = 5 s."),
-      net("Ready", [no("Delay"), coil("Ready")]),
-      net("Count parts", [no("Motor"), pos("Sensor"), box("CTU", "Parts", { R: "ResetCount", PV: "5" })], "Every rising edge of the sensor counts one part."),
-      net("Batch done", [no("Parts"), coil("BatchDone")]),
-      net("Blinking lamp", [no("BatchDone"), no("SM0.5"), coil("Lamp")], "SM0.5 is on for 0.5 s and off for 0.5 s."),
-      net("Counter value", [no("SM0.0"), box("MOVE", "", { IN: "C0", OUT: "Count" })], "SM0.0 is always on."),
-    ]),
-  ];
-  return p;
-}
-
-/** Traffic light with one timer and comparisons, in a subroutine. */
-function traffic(): Project {
-  const p = newProject("Traffic light", "222 DC/DC/DC");
-  p.comment = "A traffic light cycle in a subroutine (SBR_0): one retentive timer and comparisons.";
-  p.symbols = [
-    sym("On", "I0.0", "switch: 1 = traffic light on"),
-    sym("Red", "Q0.0"),
-    sym("Yellow", "Q0.1"),
-    sym("Green", "Q0.2"),
-    sym("Cycle", "T37", "cycle time in 100 ms"),
-  ];
-  p.chart = ["On", "Cycle", "T37.ET", "Red", "Yellow", "Green"].map((address) => ({ address, format: "auto" as const }));
-  p.blocks = [
-    ladder("main", 1, "Calls the traffic light while the switch is on.", [
-      net("Traffic light", [no("On"), box("SBR_0", "")]),
-      net("Off", [nc("On"), reset("Cycle")]),
-    ]),
-    ladder("sbr", 0, "One cycle: red 4 s, red+yellow 1 s, green 4 s, yellow 1 s.", [
-      net("Cycle timer", [nc("M0.0"), box("TON", "Cycle", { PT: "100" })], "Restarts every 10 s: M0.0 is on for one scan at the end."),
-      net("Restart", [no("Cycle"), coil("M0.0")]),
-      net("Red", [box("LT", "", { IN1: "T37.ET", IN2: "50" }), coil("Red")]),
-      net("Yellow", [par([box("GE", "", { IN1: "T37.ET", IN2: "40" }), box("LT", "", { IN1: "T37.ET", IN2: "50" })], [box("GE", "", { IN1: "T37.ET", IN2: "90" })]), coil("Yellow")]),
-      net("Green", [box("GE", "", { IN1: "T37.ET", IN2: "50" }), box("LT", "", { IN1: "T37.ET", IN2: "90" }), coil("Green")]),
-    ]),
-  ];
-  return p;
-}
-
-const chart = (...addresses: string[]) => addresses.map((address) => ({ address, format: "auto" as const }));
-
-/** Star-delta starter: main, star and delta contactors with a changeover timer. */
-function starDelta(): Project {
-  const p = newProject("Star-delta starter", "224 DC/DC/DC");
-  p.comment = "The motor starts in star; after 5 s it switches to delta. The star and delta contactors lock each other out.";
-  p.symbols = [
-    sym("Start", "I0.0", "push button START (NO)"),
-    sym("Stop", "I0.1", "push button STOP (NC: 1 = not pressed)"),
-    sym("Overload", "I0.2", "motor protection relay (NC: 1 = OK)"),
-    sym("Main", "Q0.0", "main contactor K1"),
-    sym("Star", "Q0.1", "star contactor K2"),
-    sym("Delta", "Q0.2", "delta contactor K3"),
-    sym("Changeover", "T37", "star time 5 s (PT 50)"),
-  ];
-  p.chart = chart("Start", "Stop", "Overload", "Main", "Star", "Delta", "T37.ET");
-  p.blocks = [
-    ladder("main", 1, "Star-delta starting of a motor.", [
-      net("Main contactor", [par([no("Start")], [no("Main")]), no("Stop"), no("Overload"), coil("Main")], "START switches the main contactor on; STOP or the overload relay switches it off."),
-      net("Changeover time", [no("Main"), box("TON", "Changeover", { PT: "50" })], "5 s in star."),
-      net("Star", [no("Main"), nc("Changeover"), nc("Delta"), coil("Star")]),
-      net("Delta", [no("Main"), no("Changeover"), nc("Star"), coil("Delta")], "Delta only after star is off."),
-    ]),
-  ];
-  return p;
-}
-
-/** Forward/reverse motor with interlocks and limit switches. */
-function forwardReverse(): Project {
-  const p = newProject("Forward / reverse motor", "224 DC/DC/DC");
-  p.comment = "Two directions with push buttons, limit switches and an electrical interlock.";
-  p.symbols = [
-    sym("BtnForward", "I0.0", "push button FORWARD"),
-    sym("BtnReverse", "I0.1", "push button REVERSE"),
-    sym("Stop", "I0.2", "push button STOP (NC)"),
-    sym("LimitFwd", "I0.3", "limit switch forward end (NC: 1 = free)"),
-    sym("LimitRev", "I0.4", "limit switch reverse end (NC: 1 = free)"),
-    sym("Forward", "Q0.0", "contactor forward"),
-    sym("Reverse", "Q0.1", "contactor reverse"),
-    sym("Moving", "Q0.2", "lamp: motor running"),
-  ];
-  p.chart = chart("BtnForward", "BtnReverse", "Stop", "LimitFwd", "LimitRev", "Forward", "Reverse");
-  p.blocks = [
-    ladder("main", 1, "Reversing contactor circuit.", [
-      net("Forward", [par([no("BtnForward")], [no("Forward")]), no("Stop"), no("LimitFwd"), nc("BtnReverse"), nc("Reverse"), coil("Forward")], "Forward runs until STOP, the forward limit switch or the reverse button."),
-      net("Reverse", [par([no("BtnReverse")], [no("Reverse")]), no("Stop"), no("LimitRev"), nc("BtnForward"), nc("Forward"), coil("Reverse")]),
-      net("Running lamp", [par([no("Forward")], [no("Reverse")]), coil("Moving")]),
-    ]),
-  ];
-  return p;
-}
-
-/** Conveyor that stops after a batch of boxes, with a horn. */
-function conveyor(): Project {
-  const p = newProject("Conveyor with box counter", "224 DC/DC/DC");
-  p.comment = "The conveyor runs until 10 boxes have passed the sensor; then a lamp lights and a horn sounds for 2 s.";
-  p.symbols = [
-    sym("Start", "I0.0", "push button START"),
-    sym("Stop", "I0.1", "push button STOP (NC)"),
-    sym("BoxSensor", "I0.2", "photo sensor: 1 = box"),
-    sym("ResetBatch", "I0.3", "start a new batch"),
-    sym("Conveyor", "Q0.0", "conveyor motor"),
-    sym("BatchFull", "Q0.1", "lamp: batch complete"),
-    sym("Horn", "Q0.2", "horn"),
-    sym("Boxes", "C0", "box counter, 10 per batch"),
-    sym("HornTime", "T38", "horn 2 s (PT 20)"),
-    sym("BoxCount", "VW0", "number of boxes"),
-  ];
-  p.chart = chart("Start", "Stop", "BoxSensor", "Conveyor", "C0.CV", "BatchFull", "Horn", "BoxCount");
-  p.blocks = [
-    ladder("main", 1, "Counts boxes on a conveyor.", [
-      net("Conveyor", [par([no("Start")], [no("Conveyor")]), no("Stop"), nc("Boxes"), coil("Conveyor")], "Stops by itself when the batch is full."),
-      net("Count boxes", [no("Conveyor"), pos("BoxSensor"), box("CTU", "Boxes", { R: "ResetBatch", PV: "10" })]),
-      net("Batch complete", [no("Boxes"), coil("BatchFull")]),
-      net("Horn time", [no("Boxes"), box("TON", "HornTime", { PT: "20" })]),
-      net("Horn", [no("Boxes"), nc("HornTime"), coil("Horn")]),
-      net("Box count", [no("SM0.0"), box("MOV_W", "", { IN: "C0", OUT: "BoxCount" })]),
-    ]),
-  ];
-  return p;
-}
-
-/** Two-point level control of a tank with a dry-run monitor. */
-function tank(): Project {
-  const p = newProject("Tank level control", "224 DC/DC/DC");
-  p.comment = "The pump fills the tank between the low and the high sensor. If it runs for more than 60 s, a fault is latched.";
-  p.symbols = [
-    sym("LevelLow", "I0.0", "level sensor low: 1 = liquid"),
-    sym("LevelHigh", "I0.1", "level sensor high: 1 = liquid"),
-    sym("Auto", "I0.2", "switch automatic mode"),
-    sym("FaultReset", "I0.3", "push button reset fault"),
-    sym("Pump", "Q0.0", "filling pump"),
-    sym("EmptyLamp", "Q0.1", "lamp: tank empty (blinks)"),
-    sym("FullLamp", "Q0.2", "lamp: tank full"),
-    sym("PumpFault", "Q0.3", "lamp: pump ran too long"),
-    sym("RunTime", "T37", "pump monitor 60 s (PT 600)"),
-  ];
-  p.chart = chart("LevelLow", "LevelHigh", "Auto", "Pump", "T37.ET", "PumpFault");
-  p.blocks = [
-    ladder("main", 1, "Fills between the two sensors.", [
-      net("Pump", [no("Auto"), par([nc("LevelLow")], [no("Pump")]), nc("LevelHigh"), nc("PumpFault"), coil("Pump")], "On below the low sensor, off at the high sensor."),
-      net("Pump monitor", [no("Pump"), box("TON", "RunTime", { PT: "600" })]),
-      net("Pump fault", [no("RunTime"), set("PumpFault")]),
-      net("Reset fault", [no("FaultReset"), reset("PumpFault")]),
-      net("Tank empty", [nc("LevelLow"), no("SM0.5"), coil("EmptyLamp")]),
-      net("Tank full", [no("LevelHigh"), coil("FullLamp")]),
-    ]),
-  ];
-  return p;
-}
-
-/** Car park with free places, an up/down counter and a barrier. */
-function carPark(): Project {
-  const p = newProject("Car park counter", "224 DC/DC/DC");
-  p.comment = "Counts cars in and out (20 places), shows FULL / FREE and opens the barrier for 3 s.";
-  p.symbols = [
-    sym("Entry", "I0.0", "sensor at the entry"),
-    sym("Exit", "I0.1", "sensor at the exit"),
-    sym("ResetCount", "I0.2", "set the car park to empty"),
-    sym("FullLamp", "Q0.0", "sign: FULL"),
-    sym("FreeLamp", "Q0.1", "sign: FREE"),
-    sym("Barrier", "Q0.2", "barrier open"),
-    sym("Cars", "C1", "cars in the car park"),
-    sym("BarrierTime", "T38", "barrier stays open 3 s (TOF, PT 30)"),
-    sym("CarCount", "VW0", "number of cars"),
-  ];
-  p.chart = chart("Entry", "Exit", "C1.CV", "FullLamp", "FreeLamp", "Barrier", "CarCount");
-  p.blocks = [
-    ladder("main", 1, "Up/down counter for 20 places.", [
-      net("Count cars", [no("Entry"), nc("Cars"), box("CTUD", "Cars", { CD: "Exit", R: "ResetCount", PV: "20" })], "Entry counts up (only while not full), exit counts down."),
-      net("Full", [no("Cars"), coil("FullLamp")]),
-      net("Free", [nc("Cars"), coil("FreeLamp")]),
-      net("Barrier", [par([no("Entry"), nc("Cars")], [no("Exit")]), box("TOF", "BarrierTime", { PT: "30" })]),
-      net("Barrier output", [no("BarrierTime"), coil("Barrier")]),
-      net("Car count", [no("SM0.0"), box("MOV_W", "", { IN: "C1", OUT: "CarCount" })]),
-    ]),
-  ];
-  return p;
-}
-
-/** Garage door with limit switches, a photocell and automatic closing. */
-function garageDoor(): Project {
-  const p = newProject("Garage door", "224 DC/DC/DC");
-  p.comment = "Opens and closes with push buttons, stops at the limit switches, reopens when the photocell is blocked and closes by itself after 10 s.";
-  p.symbols = [
-    sym("BtnOpen", "I0.0", "push button OPEN"),
-    sym("BtnClose", "I0.1", "push button CLOSE"),
-    sym("Stop", "I0.2", "push button STOP (NC)"),
-    sym("IsOpen", "I0.3", "limit switch: door fully open"),
-    sym("IsClosed", "I0.4", "limit switch: door fully closed"),
-    sym("Photocell", "I0.5", "1 = beam blocked"),
-    sym("MotorOpen", "Q0.0", "motor direction open"),
-    sym("MotorClose", "Q0.1", "motor direction close"),
-    sym("WarnLamp", "Q0.2", "blinks while the door moves"),
-    sym("AutoClose", "T37", "closes 10 s after opening (PT 100)"),
-  ];
-  p.chart = chart("BtnOpen", "BtnClose", "IsOpen", "IsClosed", "Photocell", "MotorOpen", "MotorClose", "T37.ET");
-  p.blocks = [
-    ladder("main", 1, "Door control.", [
-      net("Open", [par([no("BtnOpen")], [no("Photocell")], [no("MotorOpen")]), no("Stop"), nc("IsOpen"), nc("MotorClose"), coil("MotorOpen")], "A blocked photocell opens the door again."),
-      net("Close", [par([no("BtnClose")], [no("AutoClose")], [no("MotorClose")]), no("Stop"), nc("IsClosed"), nc("Photocell"), nc("MotorOpen"), coil("MotorClose")]),
-      net("Automatic closing", [no("IsOpen"), box("TON", "AutoClose", { PT: "100" })]),
-      net("Warning lamp", [par([no("MotorOpen")], [no("MotorClose")]), no("SM0.5"), coil("WarnLamp")]),
-    ]),
-  ];
-  return p;
-}
-
-/** Temperature control with an analog input, hysteresis and an alarm. */
-function temperature(): Project {
-  const p = newProject("Temperature control", "224XP DC/DC/DC");
-  p.comment = "AIW0 is the temperature (0 – 32000 = 0 – 100 °C). The heater keeps it between 47 and 53 °C, a fan cools above 62 °C, and above 78 °C an alarm is latched.";
-  p.symbols = [
-    sym("Enable", "I0.0", "switch: control on"),
-    sym("AlarmAck", "I0.1", "push button acknowledge alarm"),
-    sym("Temperature", "AIW0", "temperature sensor 0 – 32000"),
-    sym("Heater", "Q0.0", "heater"),
-    sym("Fan", "Q0.1", "cooling fan"),
-    sym("AlarmLamp", "Q0.2", "over-temperature (blinks)"),
-    sym("Alarm", "M0.0", "over-temperature latched"),
-    sym("DegreesC", "VW0", "temperature in °C"),
-  ];
-  p.chart = chart("Enable", "Temperature", "DegreesC", "Heater", "Fan", "Alarm");
-  p.blocks = [
-    ladder("main", 1, "Two-point control with hysteresis.", [
-      net("Heater on", [no("Enable"), nc("Alarm"), cmp("LT_I", "Temperature", "+15000"), set("Heater")], "Below 47 °C."),
-      net("Heater off", [par([nc("Enable")], [no("Alarm")], [cmp("GT_I", "Temperature", "+17000")]), reset("Heater")], "Above 53 °C, when switched off or on alarm."),
-      net("Fan", [cmp("GT_I", "Temperature", "+20000"), coil("Fan")], "Above 62 °C."),
-      net("Alarm", [cmp("GT_I", "Temperature", "+25000"), set("Alarm")], "Above 78 °C."),
-      net("Acknowledge", [no("AlarmAck"), cmp("LT_I", "Temperature", "+25000"), reset("Alarm")]),
-      net("Alarm lamp", [no("Alarm"), no("SM0.5"), coil("AlarmLamp")]),
-      net("Degrees", [no("SM0.0"), box("DIV_I", "", { IN1: "Temperature", IN2: "+320", OUT: "DegreesC" })], "32000 / 320 = 100 °C."),
-    ]),
-  ];
-  return p;
-}
-
-/** Fault alarms: blinking until acknowledged, a horn with a time limit and a lamp test. */
-function alarms(): Project {
-  const p = newProject("Alarm with acknowledge", "224 DC/DC/DC");
-  p.comment = "A new fault makes the lamp blink and the horn sound (at most 30 s). After acknowledging, the lamp is steady while the fault is still there.";
-  p.symbols = [
-    sym("OverTemp", "I0.0", "fault: over-temperature"),
-    sym("LowPressure", "I0.1", "fault: low pressure"),
-    sym("Ack", "I0.2", "push button acknowledge"),
-    sym("LampTest", "I0.3", "push button lamp test"),
-    sym("AlarmLamp", "Q0.0", "alarm lamp"),
-    sym("Horn", "Q0.1", "horn"),
-    sym("NewAlarm", "M0.0", "alarm not acknowledged"),
-    sym("HornLimit", "T37", "horn at most 30 s (PT 300)"),
-  ];
-  p.chart = chart("OverTemp", "LowPressure", "Ack", "NewAlarm", "AlarmLamp", "Horn", "T37.ET");
-  p.blocks = [
-    ladder("main", 1, "Alarm handling.", [
-      net("New alarm", [par([pos("OverTemp")], [pos("LowPressure")]), set("NewAlarm")], "Every new fault needs an acknowledgement."),
-      net("Acknowledge", [no("Ack"), reset("NewAlarm")]),
-      net("Alarm lamp", [par([no("NewAlarm"), no("SM0.5")], [nc("NewAlarm"), par([no("OverTemp")], [no("LowPressure")])], [no("LampTest")]), coil("AlarmLamp")], "Blinks until acknowledged, then steady while the fault lasts."),
-      net("Horn limit", [no("NewAlarm"), box("TON", "HornLimit", { PT: "300" })]),
-      net("Horn", [no("NewAlarm"), nc("HornLimit"), coil("Horn")]),
-    ]),
-  ];
+function project(name: string, comment: string, networks: ReturnType<typeof net>[]): Project {
+  const p = newProject(L(name), "224 DC/DC/DC");
+  p.comment = L(comment);
+  const b = createBlock("main", 1, "ladder") as Extract<ProjectBlock, { language: "ladder" }>;
+  p.blocks = [{ ...b, program: { ...b.program, networks } }];
   return p;
 }
 
@@ -312,68 +96,127 @@ export interface ExampleProject {
   name: string;
   title: { en: string; tr: string };
   description: { en: string; tr: string };
-  create(): Project;
+  /** The project, with its texts in English or Turkish. */
+  create(language?: "en" | "tr"): Project;
 }
 
-export const PROJECT_EXAMPLES: ExampleProject[] = [
+const EXAMPLES: ExampleProject[] = [
   {
-    name: "Motor control",
-    title: { en: "Motor start/stop", tr: "Motor başlat/durdur" },
-    description: { en: "Self-holding, delay timer, part counter, blinking lamp.", tr: "Mühürleme, gecikme zamanlayıcısı, parça sayıcı, yanıp sönen lamba." },
-    create: motor,
+    name: "Motor start/stop",
+    title: { en: "Motor start/stop (self-holding)", tr: "Motor başlat/durdur (mühürleme)" },
+    description: { en: "I0.0 start, I0.1 stop, Q0.0 holds itself.", tr: "I0.0 başlat, I0.1 durdur, Q0.0 kendini mühürler." },
+    create: () =>
+      project("Motor start/stop", "I0.0 = START, I0.1 = STOP, Q0.0 = motor, Q0.1 = 'stopped' lamp.", [
+        net("Motor", "START switches the motor on; the Q0.0 contact keeps it on (self-holding) until STOP is pressed.", [par([no("I0.0")], [no("Q0.0")]), nc("I0.1"), coil("Q0.0")]),
+        net("Stopped lamp", "On while the motor is off.", [nc("Q0.0"), coil("Q0.1")]),
+      ]),
   },
   {
-    name: "Traffic light",
-    title: { en: "Traffic light", tr: "Trafik lambası" },
-    description: { en: "A light cycle with one timer and comparisons, in a subroutine.", tr: "Bir zamanlayıcı ve karşılaştırmalarla ışık döngüsü, alt programda." },
-    create: traffic,
-  },
-  {
-    name: "Star-delta starter",
-    title: { en: "Star-delta starter", tr: "Yıldız-üçgen yol verme" },
-    description: { en: "Main, star and delta contactors, 5 s changeover, interlocks.", tr: "Ana, yıldız ve üçgen kontaktörleri, 5 s geçiş, kilitlemeler." },
-    create: starDelta,
+    name: "Motor with set/reset",
+    title: { en: "Motor with set/reset", tr: "Set/reset ile motor" },
+    description: { en: "The same motor with S and R coils; STOP has priority.", tr: "Aynı motor S ve R bobinleriyle; DURDUR önceliklidir." },
+    create: () =>
+      project("Motor with set/reset", "I0.0 = START, I0.1 = STOP, Q0.0 = motor.", [
+        net("Start", "S sets Q0.0 and leaves it on.", [no("I0.0"), set("Q0.0")]),
+        net("Stop", "R comes later in the scan, so STOP wins when both are pressed.", [no("I0.1"), reset("Q0.0")]),
+      ]),
   },
   {
     name: "Forward / reverse motor",
     title: { en: "Forward / reverse motor", tr: "İleri-geri motor" },
-    description: { en: "Two directions with limit switches and an electrical interlock.", tr: "Sınır anahtarları ve elektriksel kilitlemeyle iki yön." },
-    create: forwardReverse,
+    description: { en: "Two directions, limit switches and an interlock.", tr: "İki yön, sınır anahtarları ve kilitleme." },
+    create: () =>
+      project("Forward / reverse motor", "I0.0 = FORWARD, I0.1 = REVERSE, I0.2 = STOP, I0.3 / I0.4 = limit switches, Q0.0 = forward, Q0.1 = reverse.", [
+        net("Forward", "Never together with reverse (Q0.1 opens the circuit).", [par([no("I0.0")], [no("Q0.0")]), nc("I0.2"), nc("I0.3"), nc("Q0.1"), coil("Q0.0")]),
+        net("Reverse", "Never together with forward.", [par([no("I0.1")], [no("Q0.1")]), nc("I0.2"), nc("I0.4"), nc("Q0.0"), coil("Q0.1")]),
+      ]),
   },
   {
-    name: "Conveyor with box counter",
-    title: { en: "Conveyor with box counter", tr: "Konveyör ve kutu sayıcı" },
-    description: { en: "Stops after 10 boxes, batch lamp and a 2 s horn.", tr: "10 kutudan sonra durur, parti lambası ve 2 s korna." },
-    create: conveyor,
+    name: "Two-hand control",
+    title: { en: "Two-hand control", tr: "Çift el kumandası" },
+    description: { en: "The press runs only while both buttons are held.", tr: "Pres yalnızca iki buton birlikte basılıyken çalışır." },
+    create: () =>
+      project("Two-hand control", "I0.0 / I0.1 = left and right button, I0.2 = emergency stop, Q0.0 = press, Q0.1 = ready lamp.", [
+        net("Press", "Both hands on the buttons and no emergency stop.", [no("I0.0"), no("I0.1"), nc("I0.2"), coil("Q0.0")]),
+        net("Ready", "No button held and no emergency stop.", [nc("I0.0"), nc("I0.1"), nc("I0.2"), coil("Q0.1")]),
+      ]),
   },
   {
-    name: "Tank level control",
-    title: { en: "Tank level control", tr: "Tank seviye kontrolü" },
-    description: { en: "Two-point filling, empty/full lamps, pump run-time fault.", tr: "İki noktalı dolum, boş/dolu lambaları, pompa süre arızası." },
-    create: tank,
-  },
-  {
-    name: "Car park counter",
-    title: { en: "Car park counter", tr: "Otopark sayacı" },
-    description: { en: "Up/down counter for 20 places, FULL/FREE sign, barrier.", tr: "20 yer için ileri/geri sayıcı, DOLU/BOŞ tabelası, bariyer." },
-    create: carPark,
+    name: "Tank filling",
+    title: { en: "Tank filling", tr: "Tank doldurma" },
+    description: { en: "Two-point level control with set/reset and lamps.", tr: "Set/reset ile iki noktalı seviye kontrolü ve lambalar." },
+    create: () =>
+      project("Tank filling", "I0.0 = low level sensor (1 = water above), I0.1 = high level sensor, Q0.0 = pump, Q0.1 = empty lamp, Q0.2 = full lamp.", [
+        net("Pump on", "The level dropped below the low sensor.", [nc("I0.0"), set("Q0.0")]),
+        net("Pump off", "The tank is full.", [no("I0.1"), reset("Q0.0")]),
+        net("Empty lamp", "", [nc("I0.0"), coil("Q0.1")]),
+        net("Full lamp", "", [no("I0.1"), coil("Q0.2")]),
+      ]),
   },
   {
     name: "Garage door",
     title: { en: "Garage door", tr: "Garaj kapısı" },
-    description: { en: "Limit switches, photocell reversing, automatic closing.", tr: "Sınır anahtarları, fotosel ile geri açma, otomatik kapanma." },
-    create: garageDoor,
+    description: { en: "Open/close buttons, limit switches, photocell.", tr: "Aç/kapat butonları, sınır anahtarları, fotosel." },
+    create: () =>
+      project("Garage door", "I0.0 = OPEN, I0.1 = CLOSE, I0.2 = open limit, I0.3 = closed limit, I0.4 = photocell (1 = blocked), Q0.0 = motor up, Q0.1 = motor down.", [
+        net("Open", "Runs until the open limit switch.", [par([no("I0.0")], [no("Q0.0")]), nc("I0.2"), nc("Q0.1"), coil("Q0.0")]),
+        net("Close", "Runs until the closed limit switch; the photocell stops it.", [par([no("I0.1")], [no("Q0.1")]), nc("I0.3"), nc("I0.4"), nc("Q0.0"), coil("Q0.1")]),
+      ]),
   },
   {
-    name: "Temperature control",
-    title: { en: "Temperature control", tr: "Sıcaklık kontrolü" },
-    description: { en: "Analog input, heater with hysteresis, fan, over-temperature alarm.", tr: "Analog giriş, histerezisli ısıtıcı, fan, aşırı sıcaklık alarmı." },
-    create: temperature,
+    name: "Conveyor",
+    title: { en: "Conveyor", tr: "Konveyör" },
+    description: { en: "Start/stop, emergency stop, stops at a waiting box.", tr: "Başlat/durdur, acil stop, bekleyen kutuda durur." },
+    create: () =>
+      project("Conveyor", "I0.0 = START, I0.1 = STOP, I0.2 = emergency stop, I0.3 = box at the end, Q0.0 = conveyor motor, Q0.1 = 'take the box' lamp.", [
+        net("Conveyor", "Stops when a box reaches the end or STOP / emergency stop is pressed.", [par([no("I0.0")], [no("Q0.0")]), nc("I0.1"), nc("I0.2"), nc("I0.3"), coil("Q0.0")]),
+        net("Box lamp", "", [no("I0.3"), coil("Q0.1")]),
+      ]),
   },
   {
     name: "Alarm with acknowledge",
     title: { en: "Alarm with acknowledge", tr: "Onaylı alarm" },
-    description: { en: "Blinking until acknowledged, horn time limit, lamp test.", tr: "Onaylanana kadar yanıp söner, korna süre sınırı, lamba testi." },
-    create: alarms,
+    description: { en: "Stored alarm, blinking lamp, horn, lamp test.", tr: "Hafızalı alarm, yanıp sönen lamba, korna, lamba testi." },
+    create: () =>
+      project("Alarm with acknowledge", "I0.0 = fault, I0.1 = acknowledge, I0.2 = lamp test, Q0.0 = alarm lamp, Q0.1 = horn, M0.0 = stored alarm.", [
+        net("Store", "A new fault is stored in M0.0.", [no("I0.0"), pos(), par([set("M0.0")], [set("Q0.1")])]),
+        net("Horn off", "Acknowledge switches the horn off.", [no("I0.1"), reset("Q0.1")]),
+        net("Clear", "The alarm is cleared when acknowledged and the fault is gone.", [no("I0.1"), nc("I0.0"), reset("M0.0")]),
+        net("Lamp", "Blinks (SM0.5) while stored; the lamp test switches it on.", [par([no("M0.0"), no("SM0.5")], [no("I0.2")]), coil("Q0.0")]),
+      ]),
+  },
+  {
+    name: "Toggle light",
+    title: { en: "Toggle light (one button)", tr: "Tek butonla lamba (impuls)" },
+    description: { en: "Each press switches the lamp on or off.", tr: "Her basış lambayı yakar ya da söndürür." },
+    create: () =>
+      project("Toggle light", "I0.0 = push button, Q0.0 = lamp, M0.0 = one-scan pulse.", [
+        net("Pulse", "P passes power for one scan when I0.0 is pressed.", [no("I0.0"), pos(), coil("M0.0")]),
+        net("Toggle", "Pulse and lamp off → on; no pulse and lamp on → stays on.", [par([no("M0.0"), nc("Q0.0")], [nc("M0.0"), no("Q0.0")]), coil("Q0.0")]),
+      ]),
+  },
+  {
+    name: "Quiz buzzer",
+    title: { en: "Quiz buzzer", tr: "Yarışma butonu" },
+    description: { en: "The first of three players locks out the others.", tr: "Üç yarışmacıdan ilk basan diğerlerini kilitler." },
+    create: () =>
+      project("Quiz buzzer", "I0.0–I0.2 = player buttons, I0.3 = reset, Q0.0–Q0.2 = player lamps, Q0.3 = buzzer.", [
+        net("Player 1", "", [par([no("I0.0")], [no("Q0.0")]), nc("Q0.1"), nc("Q0.2"), nc("I0.3"), coil("Q0.0")]),
+        net("Player 2", "", [par([no("I0.1")], [no("Q0.1")]), nc("Q0.0"), nc("Q0.2"), nc("I0.3"), coil("Q0.1")]),
+        net("Player 3", "", [par([no("I0.2")], [no("Q0.2")]), nc("Q0.0"), nc("Q0.1"), nc("I0.3"), coil("Q0.2")]),
+        net("Buzzer", "", [par([no("Q0.0")], [no("Q0.1")], [no("Q0.2")]), coil("Q0.3")]),
+      ]),
   },
 ];
+
+export const PROJECT_EXAMPLES: ExampleProject[] = EXAMPLES.map((x) => ({
+  ...x,
+  create: (language = "en") => {
+    lang = language;
+    try {
+      return x.create();
+    } finally {
+      lang = "en";
+    }
+  },
+}));

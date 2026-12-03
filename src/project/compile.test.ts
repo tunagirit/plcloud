@@ -57,52 +57,66 @@ describe("compiling S7-200 projects", () => {
     }
   });
 
-  it("runs the motor example: self-holding, T37, C0, SM bits", () => {
+  it("motor example: self-holding with a parallel Q0.0 contact, STOP breaks it", () => {
     const p = run(PROJECT_EXAMPLES[0].create());
-    p.set("Stop", true);
     p.scan();
-    expect(p.bool("Motor")).toBe(false);
-    p.set("Start", true);
-    p.scan();
-    p.set("Start", false);
+    expect(p.bool("Q0.0")).toBe(false);
+    expect(p.bool("Q0.1")).toBe(true);
+    p.set("I0.0", true);
     p.scan();
     expect(p.bool("Q0.0")).toBe(true);
-    for (let i = 0; i < 49; i++) p.scan(100);
-    expect(p.num("T37.ET")).toBeGreaterThanOrEqual(48);
-    expect(p.bool("Ready")).toBe(false);
-    p.scan(200);
-    expect(p.bool("Ready")).toBe(true);
-    for (let i = 0; i < 5; i++) {
-      p.set("Sensor", true);
-      p.scan();
-      p.set("Sensor", false);
-      p.scan();
-    }
-    expect(p.num("C0.CV")).toBe(5);
-    expect(p.bool("C0")).toBe(true);
-    expect(p.num("Count")).toBe(5);
+    p.set("I0.0", false);
+    for (let i = 0; i < 5; i++) p.scan();
+    expect(p.bool("Q0.0")).toBe(true);
+    expect(p.bool("Q0.1")).toBe(false);
+    p.set("I0.1", true);
     p.scan();
-    expect(p.bool("BatchDone")).toBe(true);
-    p.set("Stop", false);
+    expect(p.bool("Q0.0")).toBe(false);
+    p.set("I0.1", false);
     p.scan();
-    expect(p.bool("Motor")).toBe(false);
-    p.set("ResetCount", true);
-    p.scan();
-    expect(p.num("C0.CV")).toBe(0);
+    expect(p.bool("Q0.0")).toBe(false);
   });
 
-  it("runs a subroutine and resets a timer with a reset coil", () => {
+  it("set/reset motor: STOP wins", () => {
     const p = run(PROJECT_EXAMPLES[1].create());
-    p.set("On", true);
+    p.set("I0.0", true);
     p.scan();
-    expect(p.bool("Red")).toBe(true);
-    for (let i = 0; i < 55; i++) p.scan(100);
-    expect(p.bool("Green")).toBe(true);
-    expect(p.bool("Red")).toBe(false);
-    p.set("On", false);
+    p.set("I0.0", false);
     p.scan();
+    expect(p.bool("Q0.0")).toBe(true);
+    p.set("I0.0", true);
+    p.set("I0.1", true);
     p.scan();
-    expect(p.num("T37.ET")).toBe(0);
+    expect(p.bool("Q0.0")).toBe(false);
+  });
+
+  it("toggle light: one press on, the next press off (P edge)", () => {
+    const p = run(PROJECT_EXAMPLES.find((x) => x.name === "Toggle light")!.create());
+    const press = () => {
+      p.set("I0.0", true);
+      p.scan();
+      p.scan();
+      p.set("I0.0", false);
+      p.scan();
+    };
+    press();
+    expect(p.bool("Q0.0")).toBe(true);
+    press();
+    expect(p.bool("Q0.0")).toBe(false);
+  });
+
+  it("quiz buzzer: the first player locks out the others", () => {
+    const p = run(PROJECT_EXAMPLES.find((x) => x.name === "Quiz buzzer")!.create());
+    p.set("I0.1", true);
+    p.scan();
+    p.set("I0.0", true);
+    p.scan();
+    expect([p.bool("Q0.0"), p.bool("Q0.1"), p.bool("Q0.2"), p.bool("Q0.3")]).toEqual([false, true, false, true]);
+    p.set("I0.0", false);
+    p.set("I0.1", false);
+    p.set("I0.3", true);
+    p.scan();
+    expect(p.bool("Q0.1")).toBe(false);
   });
 
   it("TOF and TONR behave like the S7-200", () => {
@@ -194,7 +208,16 @@ describe("compiling S7-200 projects", () => {
   });
 
   it("shows values by address, symbol and timer", () => {
-    const project = PROJECT_EXAMPLES[0].create();
+    const project = newProject();
+    const main = project.blocks[0];
+    if (main.language !== "ladder") throw new Error();
+    project.symbols = [
+      { name: "Start", address: "I0.0", comment: "" },
+      { name: "Delay", address: "T37", comment: "" },
+    ];
+    main.program.networks = [
+      { id: newId(), title: "", comment: "", elements: [{ kind: "contact", id: newId(), type: "no", operand: "Start" }, { kind: "box", id: newId(), type: "TON", instance: "Delay", pins: { PT: "50" } }] },
+    ];
     const c = compileProject(project);
     const shown = displayValues(c, project, {
       _ldI0_0: { type: "BOOL", value: true },
@@ -212,11 +235,11 @@ describe("compiling S7-200 projects", () => {
   });
 
   it("saves and opens projects", () => {
-    const project = PROJECT_EXAMPLES[1].create();
+    const project = PROJECT_EXAMPLES[2].create();
     project.blocks.push(createBlock("sbr", 1, "fbd"));
     const again = parseProject(serializeProject(project));
     expect(serializeProject(again)).toBe(serializeProject(project));
-    expect(again.blocks.map((b) => [b.kind, b.number])).toEqual([["main", 1], ["sbr", 0], ["sbr", 1]]);
+    expect(again.blocks.map((b) => [b.kind, b.number])).toEqual([["main", 1], ["sbr", 1]]);
   });
 });
 
