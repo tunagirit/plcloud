@@ -37,7 +37,7 @@ PLCloud is an open-source, browser-based engineering environment for industrial 
 
 - [ ] 🏗️ Project structure & tech stack
 - [ ] 📝 Structured Text editor with syntax highlighting
-- [ ] ⚙️ ST parser & compiler
+- [ ] ⚙️ ST parser & compiler (built in [PLCloudSim](https://github.com/tunagirit/plcloudsim), shared via WebAssembly)
 - [ ] 🧪 Software PLC simulator
 - [ ] 🪜 Ladder & FBD editors
 - [ ] 🔌 Gateway agent for real hardware
@@ -77,7 +77,7 @@ PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir 
 
 - [ ] 🏗️ Proje yapısı ve teknoloji seçimi
 - [ ] 📝 Söz dizimi renklendirmeli Structured Text editörü
-- [ ] ⚙️ ST ayrıştırıcı ve derleyici
+- [ ] ⚙️ ST ayrıştırıcı ve derleyici ([PLCloudSim](https://github.com/tunagirit/plcloudsim) içinde yazılır, WebAssembly ile paylaşılır)
 - [ ] 🧪 Yazılımsal PLC simülatörü
 - [ ] 🪜 Ladder ve FBD editörleri
 - [ ] 🔌 Gerçek donanım için gateway ajanı
