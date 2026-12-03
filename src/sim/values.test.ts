@@ -27,6 +27,8 @@ describe("formatValue", () => {
     expect(formatValue({ type: "LWORD", value: "18446744073709551615" })).toBe("16#FFFFFFFFFFFFFFFF");
     expect(formatValue({ type: "REAL", value: 3 })).toBe("3.0");
     expect(formatValue({ type: "REAL", value: 0.25 })).toBe("0.25");
+    expect(formatValue({ type: "REAL", value: 21.249996185302734 })).toBe("21.25");
+    expect(formatValue({ type: "LREAL", value: 0.1 + 0.2 })).toBe("0.30000000000000004");
     expect(formatValue({ type: "TIME", value: 1500 })).toBe("T#1s500ms");
     expect(formatValue({ type: "STRING", value: "abc" })).toBe("'abc'");
     expect(formatValue({ type: "REAL", value: null })).toBe("NaN");

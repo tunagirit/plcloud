@@ -1,0 +1,261 @@
+// Ladder diagram (LAD) program model.
+//
+// A rung is a series of elements from the left power rail to the right.
+// Parallel branches nest, so every rung is a series-parallel network.
+// Power flows through each element: a contact passes it on if its operand
+// is TRUE, a coil assigns it and passes it on, a box gets it on its first
+// input (IN, CU, EN, ...) and passes on its first output (Q, ENO, ...).
+
+export type ContactType = "no" | "nc" | "pos" | "neg";
+export type CoilType = "out" | "neg" | "set" | "reset";
+
+export interface Contact {
+  kind: "contact";
+  id: string;
+  type: ContactType;
+  operand: string;
+}
+
+export interface Coil {
+  kind: "coil";
+  id: string;
+  type: CoilType;
+  operand: string;
+}
+
+export interface Box {
+  kind: "box";
+  id: string;
+  type: BoxType;
+  /** Instance name for function blocks (TON, CTU, ...). */
+  instance: string;
+  /** Operands of the inputs and outputs other than the power pins. */
+  pins: Record<string, string>;
+}
+
+export interface Parallel {
+  kind: "parallel";
+  id: string;
+  /** Two or more branches; an empty branch is a plain wire. */
+  branches: Element[][];
+}
+
+export type Element = Contact | Coil | Box | Parallel;
+
+export interface Network {
+  id: string;
+  title: string;
+  comment: string;
+  elements: Element[];
+}
+
+export interface Variable {
+  name: string;
+  type: string;
+  initial: string;
+  comment: string;
+}
+
+export interface LadderProgram {
+  format: "plcloud-ladder";
+  version: 1;
+  name: string;
+  comment: string;
+  variables: Variable[];
+  networks: Network[];
+}
+
+export interface BoxDef {
+  /** fb: function block with an instance; op: operation run while EN is TRUE; cmp: comparison. */
+  kind: "fb" | "op" | "cmp";
+  /** Text shown in the box. */
+  title: string;
+  /** Pin that receives the power flow ("" for comparisons). */
+  powerIn: string;
+  /** Pin that passes the power flow on. */
+  powerOut: string;
+  inputs: string[];
+  outputs: string[];
+  /** ST operator of `op` and `cmp` boxes. */
+  operator?: string;
+}
+
+const timer = (title: string): BoxDef => ({
+  kind: "fb",
+  title,
+  powerIn: "IN",
+  powerOut: "Q",
+  inputs: ["PT"],
+  outputs: ["ET"],
+});
+const math = (title: string, operator: string): BoxDef => ({
+  kind: "op",
+  title,
+  powerIn: "EN",
+  powerOut: "ENO",
+  inputs: ["IN1", "IN2"],
+  outputs: ["OUT"],
+  operator,
+});
+const compare = (title: string, operator: string): BoxDef => ({
+  kind: "cmp",
+  title,
+  powerIn: "",
+  powerOut: "",
+  inputs: ["IN1", "IN2"],
+  outputs: [],
+  operator,
+});
+
+export type BoxType =
+  | "TON" | "TOF" | "TP" | "CTU" | "CTD" | "SR" | "RS"
+  | "MOVE" | "ADD" | "SUB" | "MUL" | "DIV"
+  | "EQ" | "NE" | "GT" | "GE" | "LT" | "LE";
+
+export const BOXES: Record<BoxType, BoxDef> = {
+  TON: timer("TON"),
+  TOF: timer("TOF"),
+  TP: timer("TP"),
+  CTU: { kind: "fb", title: "CTU", powerIn: "CU", powerOut: "Q", inputs: ["R", "PV"], outputs: ["CV"] },
+  CTD: { kind: "fb", title: "CTD", powerIn: "CD", powerOut: "Q", inputs: ["LD", "PV"], outputs: ["CV"] },
+  SR: { kind: "fb", title: "SR", powerIn: "S1", powerOut: "Q1", inputs: ["R"], outputs: [] },
+  RS: { kind: "fb", title: "RS", powerIn: "S", powerOut: "Q1", inputs: ["R1"], outputs: [] },
+  MOVE: { kind: "op", title: "MOVE", powerIn: "EN", powerOut: "ENO", inputs: ["IN"], outputs: ["OUT"] },
+  ADD: math("ADD", "+"),
+  SUB: math("SUB", "-"),
+  MUL: math("MUL", "*"),
+  DIV: math("DIV", "/"),
+  EQ: compare("==", "="),
+  NE: compare("<>", "<>"),
+  GT: compare(">", ">"),
+  GE: compare(">=", ">="),
+  LT: compare("<", "<"),
+  LE: compare("<=", "<="),
+};
+
+export const BOX_TYPES = Object.keys(BOXES) as BoxType[];
+
+export function boxDef(type: BoxType): BoxDef {
+  return BOXES[type];
+}
+
+let counter = 0;
+
+export function newId(): string {
+  counter = (counter + 1) % 1_000_000;
+  return `${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** What the palette can insert. */
+export type Template =
+  | { kind: "contact"; type: ContactType }
+  | { kind: "coil"; type: CoilType }
+  | { kind: "box"; type: BoxType };
+
+export function createElement(t: Template): Element {
+  const id = newId();
+  switch (t.kind) {
+    case "contact":
+      return { kind: "contact", id, type: t.type, operand: "" };
+    case "coil":
+      return { kind: "coil", id, type: t.type, operand: "" };
+    case "box":
+      return { kind: "box", id, type: t.type, instance: "", pins: {} };
+  }
+}
+
+export function newNetwork(): Network {
+  return { id: newId(), title: "", comment: "", elements: [] };
+}
+
+export function newProgram(name = "Main"): LadderProgram {
+  return {
+    format: "plcloud-ladder",
+    version: 1,
+    name,
+    comment: "",
+    variables: [],
+    networks: [newNetwork()],
+  };
+}
+
+/** Gives every element a fresh id (for pasted or loaded programs). */
+function withIds(elements: unknown[]): Element[] {
+  return elements.map((raw) => {
+    const e = { ...(raw as Element), id: newId() };
+    if (e.kind === "parallel") e.branches = e.branches.map((b) => withIds(b));
+    if (e.kind === "box") e.pins = { ...(e.pins ?? {}) };
+    return e;
+  });
+}
+
+/** Parses a saved ladder program. Throws with a readable message. */
+export function parseProgram(text: string): LadderProgram {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("not a ladder program (invalid JSON)");
+  }
+  const p = data as Partial<LadderProgram>;
+  if (p?.format !== "plcloud-ladder") throw new Error("not a PLCloud ladder program");
+  if (p.version !== 1) throw new Error(`unsupported ladder format version ${String(p.version)}`);
+  return {
+    format: "plcloud-ladder",
+    version: 1,
+    name: p.name ?? "Main",
+    comment: p.comment ?? "",
+    variables: (p.variables ?? []).map((v) => ({
+      name: v.name ?? "",
+      type: v.type ?? "BOOL",
+      initial: v.initial ?? "",
+      comment: v.comment ?? "",
+    })),
+    networks: (p.networks ?? []).map((n) => ({
+      id: newId(),
+      title: n.title ?? "",
+      comment: n.comment ?? "",
+      elements: withIds(n.elements ?? []),
+    })),
+  };
+}
+
+export function serializeProgram(program: LadderProgram): string {
+  // Ids are runtime-only; they change on every load.
+  const strip = (elements: Element[]): unknown[] =>
+    elements.map((e) => {
+      const { id: _id, ...rest } = e;
+      return e.kind === "parallel" ? { ...rest, branches: e.branches.map(strip) } : rest;
+    });
+  const { networks, ...rest } = program;
+  return `${JSON.stringify(
+    {
+      ...rest,
+      networks: networks.map(({ id: _id, elements, ...n }) => ({ ...n, elements: strip(elements) })),
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+/** Does this element (or anything inside it) change memory? */
+export function hasSideEffects(e: Element): boolean {
+  switch (e.kind) {
+    case "contact":
+      return e.type === "pos" || e.type === "neg";
+    case "coil":
+      return true;
+    case "box":
+      return BOXES[e.type].kind !== "cmp";
+    case "parallel":
+      return e.branches.some((b) => b.some(hasSideEffects));
+  }
+}
+
+/** Visits every element, depth first. */
+export function walk(elements: Element[], visit: (e: Element) => void) {
+  for (const e of elements) {
+    visit(e);
+    if (e.kind === "parallel") for (const b of e.branches) walk(b, visit);
+  }
+}

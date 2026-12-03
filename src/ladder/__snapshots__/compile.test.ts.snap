@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ladder to ST > generates readable code 1`] = `
+"(* Start/stop with a self-holding contact and a run-time counter. *)
+PROGRAM MotorControl
+VAR
+    Start : BOOL; (* push button, normally open *)
+    Stop : BOOL := TRUE; (* push button, normally closed: TRUE = not pressed *)
+    Overload : BOOL; (* thermal overload tripped *)
+    Motor : BOOL; (* contactor *)
+    Starts : INT; (* number of starts *)
+    StartCounter : CTU;
+    _ldM1 : BOOL;
+END_VAR
+VAR_TEMP
+    _ldT1 : BOOL;
+END_VAR
+
+    (* Network 1: Self-holding circuit *)
+    (* Set Start to TRUE in the watch table, then back to FALSE: the motor keeps running until Stop goes FALSE. *)
+    Motor := (Start OR Motor) AND Stop AND NOT Overload;
+
+    (* Network 2: Count the starts *)
+    _ldT1 := Motor AND NOT _ldM1;
+    _ldM1 := Motor;
+    StartCounter(CU := _ldT1, R := Overload, PV := 1000);
+    Starts := StartCounter.CV;
+
+END_PROGRAM
+"
+`;

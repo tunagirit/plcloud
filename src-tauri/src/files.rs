@@ -30,8 +30,8 @@ impl AllowedFiles {
     }
 }
 
-const FILTER_NAME: &str = "Structured Text";
-const EXTENSIONS: &[&str] = &["st", "scl", "txt"];
+const FILTER_NAME: &str = "PLC programs (ST, ladder)";
+const EXTENSIONS: &[&str] = &["st", "scl", "txt", "json"];
 
 #[derive(Serialize)]
 pub struct OpenedFile {

@@ -1,13 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Editor } from "./editor/Editor";
 import { WatchTable } from "./components/WatchTable";
-import { BottomPanel, type LogEntry } from "./components/BottomPanel";
+import { BottomPanel, type LogEntry, type Problem } from "./components/BottomPanel";
 import { PlcSim, RpcError } from "./sim/plcsim";
 import { DEFAULT_URL, connectWebSocket, startInApp, startInBrowser } from "./sim/transports";
 import { IN_APP, openProgramFile, saveProgramFile } from "./platform";
 import type { Diagnostic, PlcState, TagInfo, TagValue } from "./sim/types";
 import { STRINGS, initialLang, type Lang } from "./i18n/strings";
 import { EXAMPLES } from "./examples";
+import { checkSource } from "./sim/wasm";
+import { LadderEditor } from "./ladder/LadderEditor";
+import { GENERATED_PREFIX, type LadderProblem, type Location, compileLadder, mapDiagnostics } from "./ladder/compile";
+import { LADDER_EXAMPLES } from "./ladder/examples";
+import { type LadderProgram, newProgram, parseProgram, serializeProgram } from "./ladder/model";
+import { useHistory } from "./ladder/history";
+
+type Mode = "st" | "ladder";
+
+interface DocState {
+  /** The file being edited (`null`: not saved yet). */
+  file: { path: string; name: string } | null;
+  /** Content as last saved or opened (`null`: never saved). */
+  saved: string | null;
+}
+
+const NO_FILE: DocState = { file: null, saved: null };
+
+function initialLadder(): LadderProgram {
+  try {
+    return parseProgram(load("plcloud.ladder", ""));
+  } catch {
+    return LADDER_EXAMPLES[0].create();
+  }
+}
+
+/** Ladder files are JSON; everything else is Structured Text. */
+function isLadderFile(name: string, content: string): boolean {
+  return /\.json$/i.test(name) || content.trimStart().startsWith("{");
+}
 
 type Target = "app" | "browser" | "local";
 
@@ -44,10 +74,13 @@ export function App() {
   const s = STRINGS[lang];
   const [source, setSource] = useState(() => load("plcloud.source", EXAMPLES[0].source));
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
+  const [mode, setMode] = useState<Mode>(() => (load("plcloud.mode", "st") === "ladder" ? "ladder" : "st"));
+  const ladderHistory = useHistory<LadderProgram>(initialLadder);
+  const ladder = ladderHistory.value;
+  const [ladderProblems, setLadderProblems] = useState<LadderProblem[]>([]);
+  const [reveal, setReveal] = useState<{ at: Location; seq: number }>();
   const [target, setTarget] = useState<Target>(initialTarget);
-  /** The file being edited in the desktop app (`null`: not saved yet). */
-  const [file, setFile] = useState<{ path: string; name: string } | null>(null);
-  const [savedSource, setSavedSource] = useState<string | null>(null);
+  const [docs, setDocs] = useState<Record<Mode, DocState>>({ st: NO_FILE, ladder: NO_FILE });
   const [url, setUrl] = useState(() => load("plcloud.url", DEFAULT_URL));
   const [connection, setConnection] = useState<Connection>("disconnected");
   const [server, setServer] = useState("");
@@ -70,6 +103,28 @@ export function App() {
   }, []);
 
   useEffect(() => store("plcloud.source", source), [source]);
+  const ladderText = useMemo(() => serializeProgram(ladder), [ladder]);
+  useEffect(() => store("plcloud.ladder", ladderText), [ladderText]);
+  useEffect(() => store("plcloud.mode", mode), [mode]);
+
+  // Ladder: our own checks first, then the real compiler on the generated ST.
+  const compiled = useMemo(() => compileLadder(ladder), [ladder]);
+  useEffect(() => {
+    if (compiled.problems.length > 0) {
+      setLadderProblems(compiled.problems);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      checkSource(compiled.source)
+        .then((d) => current && setLadderProblems(mapDiagnostics(compiled, d)))
+        .catch(() => current && setLadderProblems([]));
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [compiled]);
   useEffect(() => {
     store("plcloud.lang", lang);
     document.documentElement.lang = lang;
@@ -175,8 +230,18 @@ export function App() {
 
   const download = () =>
     run(async (plc) => {
+      let code = source;
+      let name = programName(source);
+      if (mode === "ladder") {
+        if (ladderProblems.length > 0) {
+          addLog(s.fixProblems(ladderProblems.length), "error");
+          return;
+        }
+        code = compiled.source;
+        name = ladder.name.trim();
+      }
       try {
-        const result = await plc.load(source, programName(source));
+        const result = await plc.load(code, name);
         addLog(s.downloaded(result.tags));
         await refresh(plc);
       } catch (e) {
@@ -212,33 +277,52 @@ export function App() {
       setTags(await plc.tags());
     });
 
-  function openFile(picked: File) {
-    void picked.text().then((text) => {
+  const content = mode === "ladder" ? ladderText : source;
+  const doc = docs[mode];
+  const file = doc.file;
+  const setDoc = (m: Mode, state: DocState) => setDocs((d) => ({ ...d, [m]: state }));
+
+  /** Shows opened content in the matching editor. */
+  function openContent(name: string, text: string, opened: DocState["file"]) {
+    if (isLadderFile(name, text)) {
+      let program: LadderProgram;
+      try {
+        program = parseProgram(text);
+      } catch (e) {
+        addLog(`${name}: ${e instanceof Error ? e.message : String(e)}`, "error");
+        return;
+      }
+      ladderHistory.reset(program);
+      setMode("ladder");
+      setDoc("ladder", { file: opened, saved: opened ? serializeProgram(program) : null });
+    } else {
       setSource(text);
-      setFile(null);
-      setSavedSource(null);
-    });
+      setMode("st");
+      setDoc("st", { file: opened, saved: opened ? text : null });
+    }
+    addLog(s.openedFile(name));
+  }
+
+  function openFile(picked: File) {
+    void picked.text().then((text) => openContent(picked.name, text, null));
   }
 
   async function openNative() {
     try {
       const opened = await openProgramFile();
-      if (!opened) return;
-      setSource(opened.content);
-      setFile({ path: opened.path, name: opened.name });
-      setSavedSource(opened.content);
-      addLog(s.openedFile(opened.name));
+      if (opened) openContent(opened.name, opened.content, { path: opened.path, name: opened.name });
     } catch (e) {
       addLog(String(e), "error");
     }
   }
 
+  const suggestedName = () => (mode === "ladder" ? `${ladder.name.trim() || "program"}.lad.json` : `${programName(source)}.st`);
+
   async function saveNative(saveAs: boolean) {
     try {
-      const saved = await saveProgramFile(source, saveAs ? null : (file?.path ?? null), `${programName(source)}.st`);
+      const saved = await saveProgramFile(content, saveAs ? null : (file?.path ?? null), suggestedName());
       if (!saved) return;
-      setFile({ path: saved.path, name: saved.name });
-      setSavedSource(saved.content);
+      setDoc(mode, { file: { path: saved.path, name: saved.name }, saved: saved.content });
       addLog(s.savedTo(saved.name));
     } catch (e) {
       addLog(String(e), "error");
@@ -250,17 +334,71 @@ export function App() {
       void saveNative(false);
       return;
     }
-    const blob = new Blob([source], { type: "text/plain" });
+    const blob = new Blob([content], { type: mode === "ladder" ? "application/json" : "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${programName(source)}.st`;
+    a.download = suggestedName();
     a.click();
     URL.revokeObjectURL(a.href);
   }
 
+  function pickExample(value: string) {
+    if (value === "ladder:new") {
+      if (!window.confirm(s.confirmNewLadder)) return;
+      ladderHistory.reset(newProgram());
+      setMode("ladder");
+      setDoc("ladder", NO_FILE);
+      return;
+    }
+    const [kind, name] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)];
+    if (!window.confirm(s.confirmReplace)) return;
+    if (kind === "ladder") {
+      const example = LADDER_EXAMPLES.find((x) => x.name === name);
+      if (!example) return;
+      ladderHistory.reset(example.create());
+      setMode("ladder");
+      setDoc("ladder", NO_FILE);
+    } else {
+      const example = EXAMPLES.find((x) => x.name === name);
+      if (!example) return;
+      setSource(example.source);
+      setMode("st");
+      // The example is a new, unsaved program.
+      setDoc("st", NO_FILE);
+    }
+  }
+
+  function convertToSt() {
+    if (!window.confirm(s.confirmConvert)) return;
+    setSource(compiled.source);
+    setDoc("st", NO_FILE);
+    setMode("st");
+  }
+
+  const where = (at: Location): string =>
+    at.kind === "element" || at.kind === "network"
+      ? s.inNetwork(at.network + 1)
+      : at.kind === "variable"
+        ? s.inVariables(at.index + 1)
+        : s.inProgram;
+  const problems: Problem[] =
+    mode === "ladder"
+      ? ladderProblems.map((p) => ({ where: where(p.at), message: p.message }))
+      : diagnostics.map((d) => ({ where: `${d.line}:${d.column}`, message: d.message }));
+  const jump = (index: number) => {
+    if (mode === "ladder") {
+      const p = ladderProblems[index];
+      if (p) setReveal({ at: p.at, seq: Date.now() });
+    } else {
+      const d = diagnostics[index];
+      if (d) setJumpTo({ offset: d.from, seq: Date.now() });
+    }
+  };
+
   const connected = connection === "connected";
   const fileInput = useRef<HTMLInputElement>(null);
-  const dirty = savedSource !== null && savedSource !== source;
+  const dirty = doc.saved !== null && doc.saved !== content;
+  const shownTags = mode === "ladder" ? tags.filter((t) => !t.name.startsWith(GENERATED_PREFIX)) : tags;
 
   function openAny() {
     if (IN_APP) void openNative();
@@ -315,7 +453,7 @@ export function App() {
           <input
             ref={fileInput}
             type="file"
-            accept=".st,.scl,.txt"
+            accept=".st,.scl,.txt,.json"
             hidden
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -334,24 +472,26 @@ export function App() {
           <select
             aria-label={s.examples}
             value=""
-            onChange={(e) => {
-              const example = EXAMPLES.find((x) => x.name === e.target.value);
-              if (example && window.confirm(s.confirmReplace)) {
-                setSource(example.source);
-                // The example is a new, unsaved program.
-                setFile(null);
-                setSavedSource(null);
-              }
-            }}
+            onChange={(e) => pickExample(e.target.value)}
           >
             <option value="" disabled>
               {s.examples}
             </option>
-            {EXAMPLES.map((x) => (
-              <option key={x.name} value={x.name}>
-                {x.name}
-              </option>
-            ))}
+            <optgroup label={s.examplesSt}>
+              {EXAMPLES.map((x) => (
+                <option key={x.name} value={`st:${x.name}`}>
+                  {x.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={s.examplesLadder}>
+              <option value="ladder:new">{s.newLadder}</option>
+              {LADDER_EXAMPLES.map((x) => (
+                <option key={x.name} value={`ladder:${x.name}`}>
+                  {x.name}
+                </option>
+              ))}
+            </optgroup>
           </select>
           <button
             className="lang"
@@ -436,16 +576,47 @@ export function App() {
       </nav>
 
       <main className="workspace">
-        <Editor
-          value={source}
-          onChange={setSource}
-          onDiagnostics={setDiagnostics}
-          values={connected ? values : {}}
-          jumpTo={jumpTo}
-        />
+        <div className="editor-pane">
+          <div className="editor-tabs" role="tablist">
+            <button role="tab" aria-selected={mode === "st"} onClick={() => setMode("st")}>
+              ST · {s.languageSt}
+              {docs.st.file && <span className="tab-file">{docs.st.file.name}</span>}
+            </button>
+            <button role="tab" aria-selected={mode === "ladder"} onClick={() => setMode("ladder")}>
+              LAD · {s.languageLadder}
+              {docs.ladder.file && <span className="tab-file">{docs.ladder.file.name}</span>}
+            </button>
+          </div>
+          {/* The ST editor stays mounted so its undo history survives tab switches. */}
+          <div className="editor-host" hidden={mode !== "st"}>
+            <Editor
+              value={source}
+              onChange={setSource}
+              onDiagnostics={setDiagnostics}
+              values={connected ? values : {}}
+              jumpTo={jumpTo}
+            />
+          </div>
+          {mode === "ladder" && (
+            <LadderEditor
+              s={s}
+              program={ladder}
+              onChange={ladderHistory.set}
+              onUndo={ladderHistory.undo}
+              onRedo={ladderHistory.redo}
+              canUndo={ladderHistory.canUndo}
+              canRedo={ladderHistory.canRedo}
+              values={connected && loaded ? values : null}
+              problems={ladderProblems}
+              reveal={reveal}
+              generated={compiled.source}
+              onConvertToSt={convertToSt}
+            />
+          )}
+        </div>
         <WatchTable
           s={s}
-          tags={connected ? tags : []}
+          tags={connected ? shownTags : []}
           values={values}
           enabled={connected}
           onWrite={write}
@@ -456,9 +627,9 @@ export function App() {
 
       <BottomPanel
         s={s}
-        diagnostics={diagnostics}
+        problems={problems}
         log={log}
-        onJump={(offset) => setJumpTo({ offset, seq: Date.now() })}
+        onJump={jump}
       />
     </div>
   );

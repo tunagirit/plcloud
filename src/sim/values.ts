@@ -76,7 +76,8 @@ export function formatValue(v: TagValue): string {
       return `'${String(value)}'`;
     case "REAL":
     case "LREAL": {
-      const n = Number(value);
+      // A REAL is 32 bits: about 7 significant digits are real, the rest is noise.
+      const n = type === "REAL" ? Number(Math.fround(Number(value)).toPrecision(7)) : Number(value);
       return Number.isInteger(n) ? n.toFixed(1) : String(n);
     }
     default: {

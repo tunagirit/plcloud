@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { Diagnostic } from "../sim/types";
 import type { Strings } from "../i18n/strings";
 
 export interface LogEntry {
@@ -8,21 +7,28 @@ export interface LogEntry {
   text: string;
 }
 
-export interface BottomPanelProps {
-  s: Strings;
-  diagnostics: Diagnostic[];
-  log: LogEntry[];
-  onJump(offset: number): void;
+export interface Problem {
+  /** Where it is, e.g. "12:5" or "Network 2". */
+  where: string;
+  message: string;
 }
 
-export function BottomPanel({ s, diagnostics, log, onJump }: BottomPanelProps) {
+export interface BottomPanelProps {
+  s: Strings;
+  problems: Problem[];
+  log: LogEntry[];
+  /** Called with the index of the clicked problem. */
+  onJump(index: number): void;
+}
+
+export function BottomPanel({ s, problems, log, onJump }: BottomPanelProps) {
   const [tab, setTab] = useState<"problems" | "output">("problems");
   return (
     <section className="panel bottom">
       <header className="panel-header tabs" role="tablist">
         <button role="tab" aria-selected={tab === "problems"} onClick={() => setTab("problems")}>
           {s.problems}
-          {diagnostics.length > 0 && <span className="count">{diagnostics.length}</span>}
+          {problems.length > 0 && <span className="count">{problems.length}</span>}
         </button>
         <button role="tab" aria-selected={tab === "output"} onClick={() => setTab("output")}>
           {s.output}
@@ -30,15 +36,15 @@ export function BottomPanel({ s, diagnostics, log, onJump }: BottomPanelProps) {
       </header>
       <div className="bottom-body">
         {tab === "problems" ? (
-          diagnostics.length === 0 ? (
+          problems.length === 0 ? (
             <p className="empty">✅ {s.noProblems}</p>
           ) : (
             <ul className="problems">
-              {diagnostics.map((d, i) => (
+              {problems.map((d, i) => (
                 <li key={i}>
-                  <button onClick={() => onJump(d.from)}>
+                  <button onClick={() => onJump(i)}>
                     <span className="pos">
-                      {d.line}:{d.column}
+                      {d.where}
                     </span>
                     {d.message}
                   </button>
