@@ -15,7 +15,8 @@ import { type FbdBlock, type FbdProgram, fbdDef, walkNetwork } from "../fbd/mode
 import { compileLadder } from "../ladder/compile";
 import { type LadderProgram, boxDef, walk } from "../ladder/model";
 import type { Diagnostic, TagValue } from "../sim/types";
-import { type Project, type ProjectBlock, blockName, cpu } from "./model";
+import { type BlockKind, type Project, type ProjectBlock, blockName, cpu } from "./model";
+import { pinType } from "../graphical/s7200ops";
 import {
   COUNTER_KINDS,
   type CounterKind,
@@ -24,6 +25,7 @@ import {
   SYSTEM_INSTANCE,
   TIMER_KINDS,
   type TimerKind,
+  type Address,
   type Use,
   addressProblem,
   counterSource,
@@ -125,7 +127,7 @@ export function compileProject(project: Project): CompiledProject {
   const rewritten = project.blocks.map((b, i) => {
     const add = (at: Location, message: string) => problems.push({ at: { kind: "block", block: b.id, at }, message });
     resolver.locals = new Map(temps[i].map((v) => [v.name.toLowerCase(), v.name]));
-    return b.language === "ladder" ? rewriteLadder(b.program, resolver, library, add) : rewriteFbd(b.program, resolver, library, add);
+    return b.language === "ladder" ? rewriteLadder(b.program, resolver, library, add, b.kind) : rewriteFbd(b.program, resolver, library, add, b.kind);
   });
 
   // Status chart: its addresses exist even when the program doesn't use them.
@@ -320,7 +322,36 @@ function coilTarget(r: Resolver, text: string, reset: boolean, at: Location, add
   return `${name}(RES := TRUE); ${name}.RES`;
 }
 
-function rewriteLadder(program: LadderProgram, r: Resolver, library: Map<string, BlockInterface>, add: AddProblem): LadderProgram {
+/**
+ * S and R with N > 1 set or reset N bits from the operand on (Q0.6, Q0.7,
+ * Q1.0, …): "a := TRUE; b := TRUE; c" for "IF power THEN <target> := TRUE".
+ */
+function bitRange(r: Resolver, text: string, count: string, value: string, at: Location, add: AddProblem): string {
+  const n = Number(count);
+  if (!/^\d+$/.test(count) || n < 1 || n > 255) {
+    add(at, `N must be 1 – 255, not '${count}'`);
+    return text;
+  }
+  const a = parseAddress(text) ?? parseAddress(r.symbolAddress(text) ?? "");
+  if (!a || a.size !== "X" || a.area === "T" || a.area === "C") {
+    add(at, `with N = ${n} the operand is the first of the bits, e.g. Q0.0`);
+    return text;
+  }
+  const names: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const bit = a.byte * 8 + a.bit + i;
+    const b = { ...a, byte: Math.floor(bit / 8), bit: bit % 8 };
+    const p = addressProblem(b, r.cpu);
+    if (p) {
+      add(at, p);
+      return text;
+    }
+    names.push(r.address(b));
+  }
+  return names.join(` := ${value}; `);
+}
+
+function rewriteLadder(program: LadderProgram, r: Resolver, library: Map<string, BlockInterface>, add: AddProblem, kind: BlockKind): LadderProgram {
   const copy = JSON.parse(JSON.stringify(program)) as LadderProgram;
   copy.networks.forEach((n, ni) =>
     walk(n.elements, (e) => {
@@ -328,16 +359,24 @@ function rewriteLadder(program: LadderProgram, r: Resolver, library: Map<string,
       if (e.kind === "contact") e.operand = operand(r, e.operand, "bit", at, add);
       else if (e.kind === "coil") {
         if (!e.operand.trim()) return;
+        const n = (e.type === "set" || e.type === "reset") && e.count?.trim() ? e.count.trim() : "1";
+        if (n !== "1") {
+          e.operand = bitRange(r, e.operand, n, e.type === "set" ? "TRUE" : "FALSE", at, add);
+          return;
+        }
         e.operand = coilTarget(r, e.operand, e.type === "reset", at, add);
       } else if (e.kind === "box") {
         if (TIMER_KINDS.has(e.type) || COUNTER_KINDS.has(e.type)) e.instance = boxInstance(e.type, e.instance, r, at, add);
         const def = boxDef(e.type, library);
+        if (def.op?.operand && e.instance.trim()) e.instance = operand(r, e.instance, "bit", at, add);
+        if (def.op?.only && def.op.only !== kind) add(at, `${def.title} can only be used in ${def.op.only === "main" ? "MAIN" : "a subroutine"}`);
         for (const pin of Object.keys(e.pins)) {
           if (![...def.inputs, ...def.outputs].includes(pin)) {
             delete e.pins[pin];
             continue;
           }
-          e.pins[pin] = operand(r, e.pins[pin], LADDER_BIT_PINS.has(pin) ? "bit" : "word", at, add);
+          const typed = def.op && pinType(def.op, pin);
+          e.pins[pin] = operand(r, e.pins[pin], typed || (LADDER_BIT_PINS.has(pin) ? "bit" : "word"), at, add);
         }
       }
     }),
@@ -345,7 +384,7 @@ function rewriteLadder(program: LadderProgram, r: Resolver, library: Map<string,
   return copy;
 }
 
-function rewriteFbd(program: FbdProgram, r: Resolver, library: Map<string, BlockInterface>, add: AddProblem): FbdProgram {
+function rewriteFbd(program: FbdProgram, r: Resolver, library: Map<string, BlockInterface>, add: AddProblem, kind: BlockKind): FbdProgram {
   const copy = JSON.parse(JSON.stringify(program)) as FbdProgram;
   copy.networks.forEach((n, ni) =>
     walkNetwork(n, (b: FbdBlock) => {
@@ -355,14 +394,20 @@ function rewriteFbd(program: FbdProgram, r: Resolver, library: Map<string, Block
       if (def.kind === "assign" && b.operand.trim()) {
         b.operand = coilTarget(r, b.operand, b.type === "RESET", at, add);
       }
+      if (def.op?.operand && b.operand.trim()) b.operand = operand(r, b.operand, "bit", at, add);
+      if (def.op?.only && def.op.only !== kind) add(at, `${def.title} can only be used in ${def.op.only === "main" ? "MAIN" : "a subroutine"}`);
       b.inputs.forEach((input, k) => {
         if (input.source.kind !== "operand") return;
         const pin = def.kind === "logic" ? "IN" : (def.inputs[k] ?? "IN");
-        const bit = def.kind === "logic" || def.kind === "assign" || (def.kind === "fb" && FBD_BIT_PINS.has(pin)) || (def.kind === "op" && pin === "EN");
-        const use: Use = bit ? "bit" : "word";
+        const typed = def.op && pinType(def.op, pin);
+        const bit = def.kind === "logic" || def.kind === "assign" || (def.kind === "fb" && FBD_BIT_PINS.has(pin)) || (def.kind === "op" && k === 0);
+        const use: Use = typed || (bit ? "bit" : "word");
         input.source.text = operand(r, input.source.text, use, at, add);
       });
-      for (const pin of Object.keys(b.outputs)) b.outputs[pin] = operand(r, b.outputs[pin], def.bool && pin === def.main ? "bit" : "word", at, add);
+      for (const pin of Object.keys(b.outputs)) {
+        const typed = def.op && pinType(def.op, pin);
+        b.outputs[pin] = operand(r, b.outputs[pin], typed || (def.bool && pin === def.main ? "bit" : "word"), at, add);
+      }
     }),
   );
   return copy;
@@ -389,7 +434,7 @@ export function mapProjectDiagnostics(compiled: CompiledProject, diagnostics: Di
 export function readable(message: string): string {
   return message
     .replace(/_ld(TMR|CTR)(\d+)(?:\.(Q|ET|CV|RES))?/g, (_m, kind: string, n: string) => `${kind === "TMR" ? "T" : "C"}${n}`)
-    .replace(/_ld([A-Z]+)(\d+)(?:_(\d))?/g, (m, area: string, n: string, bit?: string) => {
+    .replace(/_ld([A-Z]+)(\d+)(?:_(\d))?(?:_(?:W|DW|R)\b)?/g, (m, area: string, n: string, bit?: string) => {
       if (!/^(I|Q|M|V|SM|VB|VW|VD|IB|IW|ID|QB|QW|QD|MB|MW|MD|SMB|SMW|SMD|AIW|AQW)$/.test(area)) return m;
       return bit !== undefined ? `${area}${n}.${bit}` : `${area}${n}`;
     });
@@ -409,7 +454,7 @@ export function graphicalProblems(problems: ProjectProblem[], id: string): Probl
 export function displayValues(compiled: CompiledProject, project: Project, values: Record<string, TagValue>): Record<string, TagValue> {
   const out: Record<string, TagValue> = {};
   const r = compiled.resolver;
-  for (const [name, v] of r.image) if (values[name]) out[v.address] = values[name];
+  for (const [name, v] of r.image) if (values[name] && (!v.view || !out[v.address])) out[v.address] = values[name];
   const tc = (area: "T" | "C", n: number) => {
     const base = hiddenName({ area, size: "X", byte: n, bit: 0 });
     const value = area === "T" ? "ET" : "CV";
@@ -436,7 +481,7 @@ export function writableName(compiled: CompiledProject, text: string): string | 
   const address = normalizeAddress(text) ?? r.symbolAddress(text);
   const a = address ? parseAddress(address) : null;
   if (!a || a.area === "T" || a.area === "C") return null;
-  const name = hiddenName(a);
+  const name = variableAt(r, a);
   return r.image.has(name) ? name : null;
 }
 
@@ -450,5 +495,14 @@ export function readableName(compiled: CompiledProject, text: string): string | 
   const a = address ? parseAddress(address) : null;
   if (!a) return null;
   if (a.area === "T" || a.area === "C") return `${hiddenName(a)}.${member ? member[1].toUpperCase() : "Q"}`;
-  return hiddenName(a);
+  return variableAt(r, a);
+}
+
+/** The hidden variable of an address: its own type if the program has it, else another view (VW0 as WORD). */
+function variableAt(r: Resolver, a: Address): string {
+  const name = hiddenName(a);
+  if (r.image.has(name)) return name;
+  const address = formatAddress(a);
+  for (const [n, v] of r.image) if (v.address === address) return n;
+  return name;
 }

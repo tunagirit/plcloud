@@ -8,6 +8,7 @@
 // aliases for addresses, as in the S7-200 symbol table.
 
 import { GENERATED_PREFIX } from "../graphical/codegen";
+import type { DataType } from "../graphical/s7200ops";
 
 // ─── CPUs ───────────────────────────────────────────────────────────────────
 
@@ -168,8 +169,12 @@ export interface Symbol {
   comment: string;
 }
 
-/** How an operand is used: as a bit (contacts, coils), a value, or a reset target. */
-export type Use = "bit" | "word";
+/** How an operand is used: as a bit (contacts, coils), a value of its own size ("word"), or a value of a type. */
+export type Use = "bit" | "word" | DataType;
+
+const SIZE_OF_TYPE: Record<DataType, Size> = { BOOL: "X", BYTE: "B", INT: "W", WORD: "W", DINT: "D", DWORD: "D", REAL: "D" };
+const SIZE_NAME: Record<Size, string> = { X: "a bit", B: "a byte (VB, MB, QB, …)", W: "a word (VW, MW, AIW, …)", D: "a double word (VD, MD, …)" };
+const VIEW_SUFFIX: Partial<Record<DataType, string>> = { WORD: "_W", DWORD: "_DW", REAL: "_R" };
 
 /** Identifiers, "quoted" symbols, addresses and typed literals in operand text. */
 const TOKEN = /[A-Za-z]+#[\w.:-]+|#[A-Za-z_]\w*|\d+#[\w.]+|"[^"]*"(?:\.[A-Za-z]+)?|%?[A-Za-z_]\w*(?:\.\d+|\.[A-Za-z]\w*)?/g;
@@ -183,8 +188,8 @@ export const SYMBOL_NAME = /^[A-Za-z_][\w]*$/;
  */
 export class Resolver {
   private readonly symbols = new Map<string, string>();
-  /** Hidden variables needed: name → {address, type}. */
-  readonly image = new Map<string, { address: string; type: string }>();
+  /** Hidden variables needed: name → {address, type}; `view`: another type at the same address (VD0 as REAL). */
+  readonly image = new Map<string, { address: string; type: string; view?: boolean }>();
   /** Timers and counters used: number → kind (from the box that runs it). */
   readonly timers = new Map<number, TimerKind>();
   readonly counters = new Map<number, CounterKind>();
@@ -210,10 +215,11 @@ export class Resolver {
     return this.symbols.get(name.trim().replace(/"/g, "").toLowerCase());
   }
 
-  /** The hidden variable of a plain address (not a timer or counter). */
-  address(a: Address): string {
-    const name = hiddenName(a);
-    if (!this.image.has(name)) this.image.set(name, { address: formatAddress(a), type: typeOf(a) });
+  /** The hidden variable of a plain address (not a timer or counter), as `type` if given. */
+  address(a: Address, type?: DataType): string {
+    const suffix = type && type !== typeOf(a) ? (VIEW_SUFFIX[type] ?? "") : "";
+    const name = hiddenName(a) + suffix;
+    if (!this.image.has(name)) this.image.set(name, { address: formatAddress(a), type: suffix ? type! : typeOf(a), ...(suffix ? { view: true } : {}) });
     return name;
   }
 
@@ -243,13 +249,20 @@ export class Resolver {
     const problem = addressProblem(a, this.cpu);
     if (problem) return { error: problem };
     if (member && !isTimerOrCounter(a)) return { error: `'${text}': only timers and counters have .${member[2]}` };
+    const typed = use !== "bit" && use !== "word" && use !== "BOOL" ? use : null;
+    if (typed) {
+      const wanted = SIZE_OF_TYPE[typed];
+      const size = isTimerOrCounter(a) ? "W" : a.size;
+      if (size !== wanted) return { error: `'${text}' is ${SIZE_NAME[size]}; this operand is ${SIZE_NAME[wanted]}` };
+      if (isTimerOrCounter(a) && typed !== "INT") return { error: `'${text}': the value of a ${a.area === "T" ? "timer" : "counter"} is an INT` };
+    }
     let name: string;
     if (isTimerOrCounter(a)) {
       const value = a.area === "T" ? "ET" : "CV";
       const wanted = member ? member[2].toUpperCase() : use === "bit" ? "Q" : value;
       if (wanted !== "Q" && wanted !== value) return { error: `'${text}': a ${a.area === "T" ? "timer" : "counter"} has .Q and .${value}` };
       name = `${hiddenName(a)}.${wanted}`;
-    } else name = this.address(a);
+    } else name = this.address(a, typed ?? undefined);
     if (use === "bit" && !member) this.aliases.set(bare.toLowerCase(), name);
     return { name };
   }

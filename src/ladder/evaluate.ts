@@ -78,7 +78,7 @@ export function evaluate(elements: Element[], tags: TagLookup, library: Library 
     switch (e.kind) {
       case "contact": {
         const v = tags.bool(e.operand) === true;
-        out = power && (e.type === "no" ? v : e.type === "nc" ? !v : false);
+        out = e.type === "not" ? !power : power && (e.type === "no" ? v : e.type === "nc" ? !v : false);
         break;
       }
       case "coil":

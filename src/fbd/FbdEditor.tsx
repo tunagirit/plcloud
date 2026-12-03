@@ -2,6 +2,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type DragEvent } 
 import type { Location, Problem } from "../graphical/codegen";
 import { NetworkHeader, OperandInput, ProgramHeader, groupProblems, useEditorKeys } from "../graphical/ui";
 import type { Strings } from "../i18n/strings";
+import { CATEGORIES, categoryOf } from "../shell/instructions";
 import { TagLookup } from "../ladder/evaluate";
 import type { TagValue } from "../sim/types";
 import { formatValue } from "../sim/values";
@@ -232,13 +233,18 @@ export function FbdEditor(props: FbdEditorProps) {
           <option value="" disabled>
             {s.boxes} ▾
           </option>
-          <optgroup label={s.standardBlocks}>
-            {FBD_BLOCK_TYPES.filter((t) => !QUICK.includes(t)).map((type) => (
-              <option key={type} value={type}>
-                {FBD_BLOCKS[type].title} – {s.boxHints[type]}
-              </option>
-            ))}
-          </optgroup>
+          {CATEGORIES.map((c) => {
+            const list = FBD_BLOCK_TYPES.filter((t) => !QUICK.includes(t)).filter((type) => categoryOf(type) === c);
+            return list.length === 0 ? null : (
+              <optgroup key={c} label={s.categories[c]}>
+                {list.map((type) => (
+                  <option key={type} value={type}>
+                    {FBD_BLOCKS[type].title} – {s.boxHints[type]}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
           {library.size > 0 && (
             <optgroup label={s.projectBlocks}>
               {[...library.values()]
@@ -473,7 +479,7 @@ const FbdNetworkView = memo(function FbdNetworkView(props: NetworkProps) {
           const def = fbdDef(p.block.type, library);
           const selected = selection?.kind === "block" && selection.id === p.block.id;
           const blockProblem = problems.get(p.block.id);
-          const label = def.kind === "fb" ? "instance" : def.kind === "assign" ? "operand" : null;
+          const label = def.kind === "fb" ? "instance" : def.kind === "assign" || def.op?.operand ? "operand" : null;
           return (
             <Fragment key={p.block.id}>
               <div

@@ -78,12 +78,14 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
     walk(network.elements, (e) => {
       const at: Location = { kind: "element", network: ni, id: e.id };
       if (e.kind === "contact" || e.kind === "coil") {
-        if (!e.operand.trim()) problems.push({ at, message: "operand missing" });
+        const free = e.kind === "contact" && (e.type === "not" || e.type === "pos" || e.type === "neg");
+        if (!e.operand.trim() && !free) problems.push({ at, message: "operand missing" });
         if (isFunction && e.kind === "contact" && (e.type === "pos" || e.type === "neg"))
           problems.push({ at, message: "edge detection needs memory, which a function doesn't have: use a function block" });
       } else if (e.kind === "box") {
         const def = boxDef(e.type, context.library);
-        if (hasInstance(def)) decls.instance(e.instance, def.title, at);
+        if (hasInstance(def) && !def.op) decls.instance(e.instance, def.title, at);
+        if (def.op?.operand && !e.instance.trim()) problems.push({ at, message: `${def.title}: operand missing` });
         if (def.kind === "call" && !def.user) problems.push({ at, message: `unknown block '${e.type}'` });
         if (def.kind === "op" || def.kind === "cmp") {
           for (const pin of [...def.inputs, ...def.outputs]) {
@@ -128,6 +130,17 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
       const at: Location = { kind: "element", network: ni, id: e.id };
       switch (e.kind) {
         case "contact": {
+          if (e.type === "not") return not(power);
+          if ((e.type === "pos" || e.type === "neg") && !e.operand.trim()) {
+            // An edge of the power flow.
+            memories++;
+            const m = `${GENERATED_PREFIX}M${memories}`;
+            const p = stable(power, at);
+            const edge = e.type === "pos" ? and(p, not(text(m))) : and(not(p), text(m));
+            const result = stable(edge, at);
+            body.line(at, `    ${m} := `, ...p.parts, ";");
+            return result;
+          }
           const op = operand(e.operand, e.id);
           if (e.type === "no") return and(power, op);
           if (e.type === "nc") return and(power, not(op));
@@ -163,29 +176,25 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
       }
     };
 
-    const pin = (e: Box, name: string): Part => ({
-      text: e.pins[name]?.trim() ?? "",
-      id: e.id,
-    });
-
     const box = (e: Box, power: Expr, at: Location, used: boolean): Expr => {
       const def = boxDef(e.type, context.library);
       if (def.kind === "cmp") {
-        const a = operand(e.pins.IN1 ?? "", e.id);
-        const b = operand(e.pins.IN2 ?? "", e.id);
-        const cmp: Expr = { parts: [...a.parts, { text: ` ${def.operator} ` }, ...b.parts], prec: "and", stable: false };
-        return and(power, { ...cmp, parts: [{ text: "(" }, ...cmp.parts, { text: ")" }], prec: "atom" });
+        const args = { IN1: operandText(e.pins.IN1 ?? ""), IN2: operandText(e.pins.IN2 ?? "") };
+        const text = def.op?.expr ? def.op.expr(args) : `${args.IN1} ${def.operator} ${args.IN2}`;
+        return and(power, { parts: [{ text: "(" }, { text, id: e.id }, { text: ")" }], prec: "atom", stable: false });
       }
       if (def.kind === "op") {
+        const spec = def.op!;
         // ENO passes the power on after OUT is written, so keep its value.
-        const p = used ? stable(power, at) : power;
-        const result = pin(e, "OUT");
-        const value: Part[] =
-          e.type === "MOVE"
-            ? [pin(e, "IN")]
-            : [...operand(e.pins.IN1 ?? "", e.id).parts, { text: ` ${def.operator} ` }, ...operand(e.pins.IN2 ?? "", e.id).parts];
-        body.line(at, "    IF ", ...p.parts, " THEN ", result, " := ", ...value, "; END_IF;");
-        return p;
+        const p = used || spec.always ? stable(power, at) : power;
+        const args: Record<string, string> = { [def.powerIn]: p.parts.map((x) => x.text).join(""), bit: e.instance.trim() };
+        for (const name of def.inputs) args[name] = operandText(e.pins[name] ?? "");
+        for (const name of def.outputs) args[name] = e.pins[name]?.trim() ?? "";
+        const out = def.outputs[0];
+        const code = spec.expr && out ? `${args[out]} := ${spec.expr(args)};` : (spec.stmt?.(args) ?? "");
+        if (spec.always || isTrue(p)) body.line(at, "    ", { text: code, id: e.id });
+        else body.line(at, "    IF ", ...p.parts, " THEN ", { text: code, id: e.id }, " END_IF;");
+        return spec.operand ? operand(e.instance, e.id) : p;
       }
       if (def.kind === "call") {
         // Called while EN is TRUE; ENO passes the power on.

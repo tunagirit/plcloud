@@ -42,7 +42,7 @@ export function Navigator({
   onDelete(id: string): void;
   onInsert(item: InsertItem): void;
 }) {
-  const [closed, setClosed] = useState<Set<string>>(() => new Set(["compare", "counters", "math", "move", "control"]));
+  const [closed, setClosed] = useState<Set<string>>(() => new Set(["compare", "convert", "counters", "float", "math", "logic", "move", "control", "shift"]));
   const toggle = (key: string) =>
     setClosed((c) => {
       const next = new Set(c);

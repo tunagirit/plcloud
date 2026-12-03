@@ -1,3 +1,4 @@
+import { OPS } from "../graphical/s7200ops";
 // UI texts in English and Turkish.
 
 export type Lang = "en" | "tr";
@@ -70,8 +71,9 @@ const en = {
   deleteVariable: "Delete variable",
   contactNo: "Normally open contact",
   contactNc: "Normally closed contact",
-  contactPos: "Rising edge (P): one scan when the operand turns TRUE",
-  contactNeg: "Falling edge (N): one scan when the operand turns FALSE",
+  contactPos: "Rising edge (P): passes power for one scan when the power before it comes on",
+  contactNeg: "Falling edge (N): passes power for one scan when the power before it goes off",
+  contactNot: "NOT: inverts the power flow",
   coilOut: "Coil: operand := power flow",
   coilNeg: "Negated coil: operand := NOT power flow",
   coilSet: "Set coil (S): TRUE while there is power flow, then stays",
@@ -89,6 +91,7 @@ const en = {
     LT: "Compare integers: less", LE: "Compare integers: less or equal",
     AND: "AND: on when all inputs are on", OR: "OR: on when an input is on", XOR: "XOR: on when an odd number of inputs is on",
     ASSIGN: "Output: operand = input", SET: "Set: operand on while the input is on", RESET: "Reset: operand off (a timer or counter is reset)",
+    ...Object.fromEntries(OPS.map((o) => [o.id, o.hint.en])),
   } as Record<string, string>,
   languageFbd: "Function Block Diagram",
   examplesFbd: "Function Block Diagram (FBD)",
@@ -253,8 +256,8 @@ const en = {
   instructionInsert: "click to insert",
   noMatches: "Nothing found",
   categories: {
-    bit: "Bit Logic", compare: "Compare", counters: "Counters", math: "Integer Math",
-    move: "Move", timers: "Timers", control: "Program Control",
+    bit: "Bit Logic", compare: "Compare", convert: "Convert", counters: "Counters", float: "Floating-Point Math",
+    math: "Integer Math", logic: "Logical Operations", move: "Move", control: "Program Control", shift: "Shift/Rotate", timers: "Timers",
   } as Record<string, string>,
   instructionHints: {
     NOT: "Negation", IF: "IF … THEN … END_IF", IFELSE: "IF … ELSE … END_IF", CASE: "Select by value",
@@ -414,8 +417,9 @@ const tr: typeof en = {
   deleteVariable: "Değişkeni sil",
   contactNo: "Normalde açık kontak",
   contactNc: "Normalde kapalı kontak",
-  contactPos: "Yükselen kenar (P): operand TRUE olduğunda bir tarama",
-  contactNeg: "Düşen kenar (N): operand FALSE olduğunda bir tarama",
+  contactPos: "Yükselen kenar (P): önündeki enerji geldiğinde bir tarama boyunca geçirir",
+  contactNeg: "Düşen kenar (N): önündeki enerji kesildiğinde bir tarama boyunca geçirir",
+  contactNot: "NOT: enerji akışını tersler",
   coilOut: "Bobin: operand := enerji akışı",
   coilNeg: "Ters bobin: operand := NOT enerji akışı",
   coilSet: "Set bobini (S): enerji varken TRUE yapar, öyle kalır",
@@ -433,6 +437,7 @@ const tr: typeof en = {
     LT: "Tamsayı karşılaştır: küçük", LE: "Tamsayı karşılaştır: küçük veya eşit",
     AND: "VE: tüm girişler açıkken açık", OR: "VEYA: bir giriş açıkken açık", XOR: "ÖZEL VEYA: tek sayıda giriş açıkken açık",
     ASSIGN: "Çıkış: operand = giriş", SET: "Set: giriş açıkken operand açılır", RESET: "Reset: operand kapanır (zamanlayıcı/sayıcı sıfırlanır)",
+    ...Object.fromEntries(OPS.map((o) => [o.id, o.hint.tr])),
   } as Record<string, string>,
   languageFbd: "Function Block Diagram",
   examplesFbd: "Function Block Diagram (FBD)",
@@ -597,8 +602,8 @@ const tr: typeof en = {
   instructionInsert: "eklemek için tıklayın",
   noMatches: "Bulunamadı",
   categories: {
-    bit: "Bit Mantığı", compare: "Karşılaştırma", counters: "Sayıcılar", math: "Tamsayı Matematiği",
-    move: "Taşıma", timers: "Zamanlayıcılar", control: "Program Kontrolü",
+    bit: "Bit Mantığı", compare: "Karşılaştırma", convert: "Dönüştürme", counters: "Sayıcılar", float: "Reel Sayı Matematiği",
+    math: "Tamsayı Matematiği", logic: "Mantıksal İşlemler", move: "Taşıma", control: "Program Kontrolü", shift: "Kaydırma/Döndürme", timers: "Zamanlayıcılar",
   } as Record<string, string>,
   instructionHints: {
     NOT: "Değil (tersleme)", IF: "IF … THEN … END_IF", IFELSE: "IF … ELSE … END_IF", CASE: "Değere göre seçim",

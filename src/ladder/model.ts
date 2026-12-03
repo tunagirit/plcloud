@@ -9,8 +9,10 @@
 import { type BlockInterface, type Library, NO_LIBRARY, RESULT_PIN, lookup } from "../graphical/library";
 import type { BlockKind } from "../graphical/library";
 import { type Variable, parseVariable } from "../graphical/codegen";
+import { type OpSpec, OPS, canonicalOp } from "../graphical/s7200ops";
 
-export type ContactType = "no" | "nc" | "pos" | "neg";
+/** pos/neg without an operand detect an edge of the power flow, as on the S7-200; not inverts the power flow. */
+export type ContactType = "no" | "nc" | "pos" | "neg" | "not";
 export type CoilType = "out" | "neg" | "set" | "reset";
 
 export interface Contact {
@@ -25,6 +27,8 @@ export interface Coil {
   id: string;
   type: CoilType;
   operand: string;
+  /** Set and reset coils: number of bits from the operand on (N); omitted: 1. */
+  count?: string;
 }
 
 export interface Box {
@@ -85,10 +89,13 @@ export interface BoxDef {
   operator?: string;
   /** Interface of a `call` box; missing if the block doesn't exist. */
   user?: BlockInterface;
+  /** The S7-200 operation of `op` and `cmp` boxes. */
+  op?: OpSpec;
 }
 
 // S7-200 boxes: a timer (T37) or counter (C0) is named by its operand; its
-// bit and value are read as T37 / C0 in contacts and comparisons.
+// bit and value are read as T37 / C0 in contacts and comparisons. All other
+// boxes come from the operation table.
 const timer = (title: string): BoxDef => ({
   kind: "fb",
   title,
@@ -97,59 +104,42 @@ const timer = (title: string): BoxDef => ({
   inputs: ["PT"],
   outputs: [],
 });
-const math = (title: string, operator: string): BoxDef => ({
-  kind: "op",
-  title,
-  powerIn: "EN",
-  powerOut: "ENO",
-  inputs: ["IN1", "IN2"],
-  outputs: ["OUT"],
-  operator,
-});
-const compare = (title: string, operator: string): BoxDef => ({
-  kind: "cmp",
-  title,
-  powerIn: "",
-  powerOut: "",
-  inputs: ["IN1", "IN2"],
-  outputs: [],
-  operator,
-});
 
-export type BoxType =
-  | "TON" | "TONR" | "TOF" | "CTU" | "CTD" | "CTUD"
-  | "MOVE" | "ADD" | "SUB" | "MUL" | "DIV"
-  | "EQ" | "NE" | "GT" | "GE" | "LT" | "LE";
+function opBox(spec: OpSpec): BoxDef {
+  if (spec.compare)
+    return { kind: "cmp", title: spec.title, powerIn: "", powerOut: "", inputs: ["IN1", "IN2"], outputs: [], operator: spec.compare, op: spec };
+  return {
+    kind: "op",
+    title: spec.title,
+    powerIn: spec.powerIn ?? "EN",
+    powerOut: spec.operand ? "OUT" : "ENO",
+    inputs: spec.inputs.map(([n]) => n),
+    outputs: spec.outputs.map(([n]) => n),
+    op: spec,
+  };
+}
 
-export const BOXES: Record<BoxType, BoxDef> = {
+export type BoxType = string;
+
+export const BOXES: Record<string, BoxDef> = {
   TON: timer("TON"),
   TONR: timer("TONR"),
   TOF: timer("TOF"),
   CTU: { kind: "fb", title: "CTU", powerIn: "CU", powerOut: "Q", inputs: ["R", "PV"], outputs: [] },
   CTD: { kind: "fb", title: "CTD", powerIn: "CD", powerOut: "Q", inputs: ["LD", "PV"], outputs: [] },
   CTUD: { kind: "fb", title: "CTUD", powerIn: "CU", powerOut: "Q", inputs: ["CD", "R", "PV"], outputs: [] },
-  MOVE: { kind: "op", title: "MOV_W", powerIn: "EN", powerOut: "ENO", inputs: ["IN"], outputs: ["OUT"] },
-  ADD: math("ADD_I", "+"),
-  SUB: math("SUB_I", "-"),
-  MUL: math("MUL_I", "*"),
-  DIV: math("DIV_I", "/"),
-  EQ: compare("==I", "="),
-  NE: compare("<>I", "<>"),
-  GT: compare(">I", ">"),
-  GE: compare(">=I", ">="),
-  LT: compare("<I", "<"),
-  LE: compare("<=I", "<="),
+  ...Object.fromEntries(OPS.map((o) => [o.id, opBox(o)])),
 };
 
-export const BOX_TYPES = Object.keys(BOXES) as BoxType[];
+export const BOX_TYPES = Object.keys(BOXES);
 
-export function isBoxType(type: string): type is BoxType {
-  return Object.hasOwn(BOXES, type);
+export function isBoxType(type: string): boolean {
+  return Object.hasOwn(BOXES, canonicalOp(type));
 }
 
 /** The box of a standard or user type; an unknown type gives a `call` box without `user`. */
 export function boxDef(type: string, library: Library = NO_LIBRARY): BoxDef {
-  if (isBoxType(type)) return BOXES[type];
+  if (isBoxType(type)) return BOXES[canonicalOp(type)];
   const user = lookup(library, type);
   const base = { kind: "call" as const, title: user?.name ?? type, powerIn: "EN", powerOut: "ENO" };
   if (!user) return { ...base, inputs: [], outputs: [] };
@@ -163,7 +153,7 @@ export function boxDef(type: string, library: Library = NO_LIBRARY): BoxDef {
 
 /** Does this box need an instance name? */
 export function hasInstance(def: BoxDef): boolean {
-  return def.kind === "fb" || def.user?.kind === "function_block";
+  return def.kind === "fb" || def.user?.kind === "function_block" || !!def.op?.operand;
 }
 
 let counter = 0;
@@ -270,7 +260,7 @@ export function hasSideEffects(e: Element): boolean {
     case "coil":
       return true;
     case "box":
-      return !isBoxType(e.type) || BOXES[e.type].kind !== "cmp";
+      return !isBoxType(e.type) || boxDef(e.type).kind !== "cmp";
     case "parallel":
       return e.branches.some((b) => b.some(hasSideEffects));
   }

@@ -72,8 +72,10 @@ interface Size {
 function measure(e: Element, library: Library): Size {
   switch (e.kind) {
     case "contact":
-    case "coil":
       return { w: CONTACT_W, h: ROW };
+    case "coil":
+      // Set and reset coils show N below.
+      return { w: CONTACT_W, h: e.type === "set" || e.type === "reset" ? ROW + 18 : ROW };
     case "box":
       return { w: BOX_W, h: WIRE_Y + (boxRows(e, library) - 1) * PIN_ROW + 26 };
     case "parallel": {

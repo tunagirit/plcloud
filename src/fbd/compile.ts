@@ -34,7 +34,7 @@ export function compileFbd(original: FbdProgram, context: CompileContext = NO_CO
       const d = def(b);
       if (d.unknown) problems.push({ at, message: `unknown block '${b.type}'` });
       if (d.kind === "fb") decls.instance(b.instance, d.title, at);
-      if (d.kind === "assign" && !b.operand.trim()) problems.push({ at, message: `${d.title}: operand missing` });
+      if ((d.kind === "assign" || d.op?.operand) && !b.operand.trim()) problems.push({ at, message: `${d.title}: operand missing` });
       b.inputs.forEach((input, i) => {
         const pin = inputName(b, i, library);
         if (input.source.kind === "operand" && !input.source.text.trim() && !d.optional.includes(pin))
@@ -46,14 +46,18 @@ export function compileFbd(original: FbdProgram, context: CompileContext = NO_CO
       const at: Location = { kind: "element", network: ni, id: root.id };
       if (d.kind === "logic" || d.kind === "cmp")
         problems.push({ at, message: `${d.title}: connect the output to an assignment (=)` });
-      if (d.kind === "op" && !root.outputs.OUT?.trim()) problems.push({ at, message: `${d.title}: output OUT missing` });
+      if (d.kind === "op" && d.main && !d.op?.operand && !root.outputs[d.main]?.trim())
+        problems.push({ at, message: `${d.title}: output ${d.main} missing` });
     });
     walkNetwork(network, (b) => {
       // An operation that is not a root passes its value on; EN would be ignored.
+      if (b.inputs.some((i) => i.source.kind === "block" && def(i.source.block).kind === "op" && !def(i.source.block).main))
+        problems.push({ at: { kind: "element", network: ni, id: b.id }, message: "this block has no output to connect" });
       for (const input of b.inputs) {
         if (input.source.kind !== "block") continue;
         const child = input.source.block;
-        if (def(child).kind === "op" && hasInput(child, "EN"))
+        const cd = def(child);
+        if (cd.kind === "op" && !cd.op?.always && hasInput(child, cd.inputs[0]))
           problems.push({
             at: { kind: "element", network: ni, id: child.id },
             message: `${child.type}: EN only works when OUT goes to an operand`,
@@ -95,11 +99,16 @@ export function compileFbd(original: FbdProgram, context: CompileContext = NO_CO
           return [...parts, { text: ")" }];
         }
         case "cmp":
-          return [{ text: "(" }, ...input(b, 0), { text: ` ${d.operator} ` }, ...input(b, 1), { text: ")" }];
+          return [{ text: "(" }, { text: d.op!.expr!(args(b)), id: b.id }, { text: ")" }];
         case "op": {
-          const pin = (name: string) => input(b, d.inputs.indexOf(name));
-          if (b.type === "MOVE") return pin("IN");
-          return [{ text: "(" }, ...pin("IN1"), { text: ` ${d.operator} ` }, ...pin("IN2"), { text: ")" }];
+          const spec = d.op!;
+          // SR/RS inside a tree: run it, its value is the bit.
+          if (spec.operand) {
+            body.line(at, "    ", { text: spec.stmt!(args(b)), id: b.id });
+            return [{ text: b.operand.trim(), id: b.id }];
+          }
+          if (!spec.expr) return [{ text: "FALSE" }];
+          return [{ text: "(" }, { text: spec.expr(args(b)), id: b.id }, { text: ")" }];
         }
         case "fb":
           call(b, at);
@@ -109,6 +118,15 @@ export function compileFbd(original: FbdProgram, context: CompileContext = NO_CO
         case "assign":
           return [{ text: "FALSE" }];
       }
+    };
+
+    /** Text of every input pin (and the operand as `bit`), for the operation table. */
+    const args = (b: FbdBlock): Record<string, string> => {
+      const d = def(b);
+      const out: Record<string, string> = { bit: b.operand.trim() };
+      d.inputs.forEach((pin, i) => (out[pin] = hasInput(b, pin) ? input(b, i).map((x) => x.text).join("") : "TRUE"));
+      for (const pin of [...(d.main ? [d.main] : []), ...d.extra]) out[pin] = b.outputs[pin]?.trim() ?? "";
+      return out;
     };
 
     /** A call of the user's function; outputs other than the value go to their operands. */
@@ -157,10 +175,16 @@ export function compileFbd(original: FbdProgram, context: CompileContext = NO_CO
           call(root, at, true);
           break;
         case "op": {
-          const out: Part = { text: root.outputs.OUT?.trim() ?? "", id: root.id };
-          const v = value(root);
-          if (hasInput(root, "EN")) body.line(at, "    IF ", ...input(root, 0), " THEN ", out, " := ", ...v, "; END_IF;");
-          else body.line(at, "    ", out, " := ", ...v, ";");
+          const spec = d.op!;
+          if (spec.operand) {
+            value(root);
+            break;
+          }
+          const a = args(root);
+          const out = d.main;
+          const code = spec.expr && out ? `${a[out]} := ${spec.expr(a)};` : (spec.stmt?.(a) ?? "");
+          if (hasInput(root, d.inputs[0])) body.line(at, "    IF ", ...input(root, 0), " THEN ", { text: code, id: root.id }, " END_IF;");
+          else body.line(at, "    ", { text: code, id: root.id });
           break;
         }
         case "call": {

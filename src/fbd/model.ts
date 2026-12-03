@@ -7,6 +7,7 @@
 // The editor lays the trees out automatically.
 
 import { type Variable, parseVariable } from "../graphical/codegen";
+import { type OpSpec, OPS, canonicalOp } from "../graphical/s7200ops";
 import {
   type BlockInterface,
   type BlockKind,
@@ -16,12 +17,8 @@ import {
   lookup,
 } from "../graphical/library";
 
-export type FbdBlockType =
-  | "AND" | "OR" | "XOR"
-  | "ASSIGN" | "SET" | "RESET"
-  | "TON" | "TONR" | "TOF" | "CTU" | "CTD" | "CTUD"
-  | "MOVE" | "ADD" | "SUB" | "MUL" | "DIV"
-  | "EQ" | "NE" | "GT" | "GE" | "LT" | "LE";
+/** Logic, assignments, timers and counters; the operations come from the S7-200 table. */
+export type FbdBlockType = string;
 
 export type FbdSource = { kind: "operand"; text: string } | { kind: "block"; block: FbdBlock };
 
@@ -86,6 +83,8 @@ export interface FbdBlockDef {
   user?: BlockInterface;
   /** The type is neither a standard block nor in the project. */
   unknown?: boolean;
+  /** The S7-200 operation of `op` and `cmp` blocks. */
+  op?: OpSpec;
 }
 
 const logic = (title: string, operator: string): FbdBlockDef => ({
@@ -99,13 +98,23 @@ const assign = (title: string): FbdBlockDef => ({
 const timer = (title: string): FbdBlockDef => ({
   kind: "fb", title, inputs: ["IN", "PT"], optional: [], main: "Q", extra: [], bool: true,
 });
-const math = (title: string, operator: string): FbdBlockDef => ({
-  kind: "op", title, inputs: ["EN", "IN1", "IN2"], optional: ["EN"], main: "OUT", extra: [], bool: false, operator,
-});
-const compare = (title: string, operator: string): FbdBlockDef => ({
-  kind: "cmp", title, inputs: ["IN1", "IN2"], optional: [], main: "OUT", extra: [], bool: true, operator,
-});
-export const FBD_BLOCKS: Record<FbdBlockType, FbdBlockDef> = {
+function opBlock(spec: OpSpec): FbdBlockDef {
+  if (spec.compare) return { kind: "cmp", title: spec.title, inputs: ["IN1", "IN2"], optional: [], main: "OUT", extra: [], bool: true, operator: spec.compare, op: spec };
+  const outputs = spec.outputs.map(([n]) => n);
+  const power = spec.powerIn ?? "EN";
+  return {
+    kind: "op",
+    title: spec.title,
+    inputs: [power, ...spec.inputs.map(([n]) => n)],
+    optional: spec.always ? [] : [power],
+    main: spec.operand ? "OUT" : (outputs[0] ?? null),
+    extra: spec.operand ? [] : outputs.slice(1),
+    bool: !!spec.operand,
+    op: spec,
+  };
+}
+
+export const FBD_BLOCKS: Record<string, FbdBlockDef> = {
   AND: logic("&", "AND"),
   OR: logic("≥1", "OR"),
   XOR: logic("X", "XOR"),
@@ -118,28 +127,18 @@ export const FBD_BLOCKS: Record<FbdBlockType, FbdBlockDef> = {
   CTU: { kind: "fb", title: "CTU", inputs: ["CU", "R", "PV"], optional: ["R"], main: "Q", extra: [], bool: true },
   CTD: { kind: "fb", title: "CTD", inputs: ["CD", "LD", "PV"], optional: ["LD"], main: "Q", extra: [], bool: true },
   CTUD: { kind: "fb", title: "CTUD", inputs: ["CU", "CD", "R", "PV"], optional: ["CD", "R"], main: "Q", extra: [], bool: true },
-  MOVE: { kind: "op", title: "MOV_W", inputs: ["EN", "IN"], optional: ["EN"], main: "OUT", extra: [], bool: false },
-  ADD: math("ADD_I", "+"),
-  SUB: math("SUB_I", "-"),
-  MUL: math("MUL_I", "*"),
-  DIV: math("DIV_I", "/"),
-  EQ: compare("==I", "="),
-  NE: compare("<>I", "<>"),
-  GT: compare(">I", ">"),
-  GE: compare(">=I", ">="),
-  LT: compare("<I", "<"),
-  LE: compare("<=I", "<="),
+  ...Object.fromEntries(OPS.map((o) => [o.id, opBlock(o)])),
 };
 
-export const FBD_BLOCK_TYPES = Object.keys(FBD_BLOCKS) as FbdBlockType[];
+export const FBD_BLOCK_TYPES = Object.keys(FBD_BLOCKS);
 
-export function isFbdBlockType(type: string): type is FbdBlockType {
-  return Object.hasOwn(FBD_BLOCKS, type);
+export function isFbdBlockType(type: string): boolean {
+  return Object.hasOwn(FBD_BLOCKS, canonicalOp(type));
 }
 
 /** The definition of a standard or user block. */
 export function fbdDef(type: string, library: Library = NO_LIBRARY): FbdBlockDef {
-  if (isFbdBlockType(type)) return FBD_BLOCKS[type];
+  if (isFbdBlockType(type)) return FBD_BLOCKS[canonicalOp(type)];
   const user = lookup(library, type);
   if (!user) return { kind: "call", title: type, inputs: [], optional: [], main: null, extra: [], bool: false, unknown: true };
   const inputs = user.inputs.map((p) => p.name);

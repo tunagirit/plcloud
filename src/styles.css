@@ -3570,3 +3570,22 @@ kbd {
   border-radius: 0;
   background: #fff;
 }
+
+/* N of set and reset coils, below the symbol. */
+.ld-count {
+  position: absolute;
+  left: 32px;
+  width: 36px;
+  height: 16px;
+  padding: 0 2px;
+  font: 11px ui-monospace, "Courier New", Consolas, monospace;
+  text-align: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--classic-line, inherit);
+}
+.ld-count:hover,
+.ld-count:focus {
+  border-color: var(--muted);
+  background: #fff;
+}

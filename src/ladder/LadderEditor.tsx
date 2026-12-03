@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Strings } from "../i18n/strings";
+import { CATEGORIES, categoryOf } from "../shell/instructions";
 import type { TagValue } from "../sim/types";
 import { formatValue } from "../sim/values";
 import type { LadderProblem, Location } from "./compile";
@@ -414,13 +415,18 @@ export function LadderEditor(props: LadderEditorProps) {
           <option value="" disabled>
             {s.boxes} ▾
           </option>
-          <optgroup label={s.standardBlocks}>
-            {BOX_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {BOXES[type].title} – {s.boxHints[type]}
-              </option>
-            ))}
-          </optgroup>
+          {CATEGORIES.map((c) => {
+            const list = BOX_TYPES.filter((type) => categoryOf(type) === c);
+            return list.length === 0 ? null : (
+              <optgroup key={c} label={s.categories[c]}>
+                {list.map((type) => (
+                  <option key={type} value={type}>
+                    {BOXES[type].title} – {s.boxHints[type]}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
           {library.size > 0 && (
             <optgroup label={s.projectBlocks}>
               {[...library.values()]
@@ -729,15 +735,29 @@ function ElementView(props: ElementViewProps) {
   if (e.kind === "contact" || e.kind === "coil") {
     const kind = e.kind === "coil" ? (e.type === "neg" ? "negcoil" : e.type) : e.type;
     const value = props.tags?.get(e.operand);
+    // NOT, P and N work on the power flow; P and N saved with an operand keep it.
+    const free = e.kind === "contact" && (e.type === "not" || ((e.type === "pos" || e.type === "neg") && !e.operand.trim()));
+    const counted = e.kind === "coil" && (e.type === "set" || e.type === "reset");
     return (
       <div {...common}>
-        <OperandInput
-          className="ld-operand"
-          placeholder="??.?"
-          value={e.operand}
-          autoFocus={props.autoFocus}
-          onChange={(v) => props.onChange((x) => ({ ...x, operand: v }) as Element, `op:${e.id}`)}
-        />
+        {!free && (
+          <OperandInput
+            className="ld-operand"
+            placeholder="??.?"
+            value={e.operand}
+            autoFocus={props.autoFocus}
+            onChange={(v) => props.onChange((x) => ({ ...x, operand: v }) as Element, `op:${e.id}`)}
+          />
+        )}
+        {counted && (
+          <OperandInput
+            className="ld-count"
+            style={{ top: WIRE_Y + 18 }}
+            value={e.count ?? "1"}
+            label="N"
+            onChange={(v) => props.onChange((x) => ({ ...x, count: v }) as Element, `count:${e.id}`)}
+          />
+        )}
         <div className="ld-symbol" draggable onDragStart={props.onDragStart}>
           <svg width={CONTACT_W} height={placed.h - 20} viewBox={`0 20 ${CONTACT_W} ${placed.h - 20}`}>
             <SymbolShape kind={kind} flow={flow} value={value} />
@@ -854,7 +874,7 @@ function BoxView(props: ElementViewProps & { box: Box; common: HTMLAttributes<HT
 
 // ─── Symbols ────────────────────────────────────────────────────────────────
 
-export type SymbolKind = "no" | "nc" | "pos" | "neg" | "out" | "negcoil" | "set" | "reset";
+export type SymbolKind = "no" | "nc" | "pos" | "neg" | "not" | "out" | "negcoil" | "set" | "reset";
 
 function SymbolShape({ kind, flow, value }: { kind: SymbolKind; flow?: Flow; value?: TagValue }) {
   const w = CONTACT_W;
@@ -868,6 +888,18 @@ function SymbolShape({ kind, flow, value }: { kind: SymbolKind; flow?: Flow; val
   const on =
     kind === "no" ? state : kind === "nc" ? (state === undefined ? undefined : !state) : isCoil ? flow?.in : flow?.out;
   const symCls = `ld-sym${on ? " on" : ""}`;
+  if (kind === "not")
+    return (
+      <>
+        <line className={inCls} x1={0} y1={y} x2={c - 14} y2={y} />
+        <line className={outCls} x1={c + 14} y1={y} x2={w} y2={y} />
+        <line className={symCls} x1={c - 14} y1={y - 13} x2={c - 14} y2={y + 13} />
+        <line className={symCls} x1={c + 14} y1={y - 13} x2={c + 14} y2={y + 13} />
+        <text className="ld-sym-text" x={c} y={y + 4} textAnchor="middle" style={{ fontSize: 10 }}>
+          NOT
+        </text>
+      </>
+    );
   if (!isCoil) {
     return (
       <>
