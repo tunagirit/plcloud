@@ -3061,10 +3061,7 @@ button.primary:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   padding: 70px 0 16px;
-  background:
-    radial-gradient(circle at 110% 30%, rgba(255, 255, 255, 0.06) 0 90px, transparent 91px),
-    radial-gradient(circle at 70% 75%, rgba(255, 255, 255, 0.05) 0 70px, transparent 71px),
-    var(--rp-mid);
+  background: url("./assets/portal-gears.svg") right top / 280px auto no-repeat, linear-gradient(180deg, #4a5a80, #3c4a6c);
   overflow: auto;
 }
 .rp-group {
