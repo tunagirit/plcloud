@@ -209,7 +209,7 @@ export function PortalView(p: PortalViewProps) {
                     {t.firstStepsDevice}
                   </span>
                 </button>
-                <button onClick={() => p.onProjectView()}>
+                <button onClick={() => p.onProjectView("main")}>
                   <TileIcon kind="programming" />
                   <span>
                     <small>{t.portalProgramming}</small>
@@ -272,7 +272,7 @@ export function PortalView(p: PortalViewProps) {
           )}
 
           {action === "devices" && (
-            <div className="rp-device" onDoubleClick={() => p.onProjectView()}>
+            <div className="rp-device" onDoubleClick={() => p.onProjectView("device")}>
               <DeviceImage />
               <div>
                 <b>PLC_1</b>
@@ -296,7 +296,7 @@ export function PortalView(p: PortalViewProps) {
               </thead>
               <tbody>
                 {p.project.blocks.map((b) => (
-                  <tr key={b.id} onDoubleClick={() => p.onProjectView(b.id)} title={blockTitle(b)}>
+                  <tr key={b.id} onDoubleClick={() => p.onProjectView("main")} title={blockTitle(b)}>
                     <td>{blockName(b)}</td>
                     <td>{b.kind === "main" ? `OB${b.number}` : `SBR${b.number}`}</td>
                     <td>LAD</td>
@@ -356,7 +356,7 @@ function CreateForm(p: PortalViewProps & { onCreated(): void }) {
   );
 }
 
-function DeviceImage() {
+export function DeviceImage() {
   return (
     <svg className="portal-device-img" width={150} height={110} viewBox="0 0 150 110" aria-hidden>
       <rect x={5} y={5} width={140} height={100} rx={3} fill="#3d4247" />

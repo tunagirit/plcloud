@@ -1,3 +1,4 @@
+import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TIA_STRINGS } from "./i18n/tia";
 import { STRINGS, initialLang, type Lang } from "./i18n/strings";
@@ -5,7 +6,10 @@ import { PortalView } from "./shell/PortalView";
 import { Logo } from "./shell/Logo";
 import { type Menu, MenuBar } from "./shell/MenuBar";
 import { Splitter } from "./shell/Splitter";
-import { TreeIcon } from "./shell/icons";
+import { DetailsView, type EditorId, type InspectorTab, PaneTitle, ProjectTree, SideTabs, type TaskTab, ToolIcon, Toolbar, type TreeItem } from "./shell/ProjectView";
+import { DeviceImage } from "./shell/PortalView";
+import { CpuSummary } from "./project/CpuSummary";
+import { DeviceCatalog } from "./project/DeviceCatalog";
 import { PlcSim, RpcError } from "./sim/plcsim";
 import {
   DEFAULT_URL,
@@ -72,7 +76,6 @@ interface DocState {
 /** app: built into the desktop app; window: the PLCloudSim app in its own window. */
 type Target = "app" | "window" | "local";
 type Connection = "disconnected" | "connecting" | "connected";
-type Card = "instructions" | "test";
 interface LogEntry {
   time: Date;
   level: "info" | "error";
@@ -103,10 +106,10 @@ interface Layout {
   cards: number;
   bottom: number;
 }
-const DEFAULT_LAYOUT: Layout = { tree: 230, cards: 280, bottom: 130 };
+const DEFAULT_LAYOUT: Layout = { tree: 260, cards: 290, bottom: 190 };
 function initialLayout(): Layout {
   try {
-    return { ...DEFAULT_LAYOUT, ...(JSON.parse(load("plcloud.layout.lad", "{}")) as Partial<Layout>) };
+    return { ...DEFAULT_LAYOUT, ...(JSON.parse(load("plcloud.layout.pv", "{}")) as Partial<Layout>) };
   } catch {
     return DEFAULT_LAYOUT;
   }
@@ -122,7 +125,13 @@ export function App() {
   const project = ps.project;
   const block = project.blocks[0];
   const [portal, setPortal] = useState(true);
-  const [card, setCard] = useState<Card>("instructions");
+  const [taskTab, setTaskTab] = useState<TaskTab>("instructions");
+  const [selected, setSelected] = useState<TreeItem>("main");
+  const [editors, setEditors] = useState<EditorId[]>([]);
+  const [active, setActive] = useState<EditorId | null>(null);
+  const [inspector, setInspector] = useState<InspectorTab>("properties");
+  const [blocksOpen, setBlocksOpen] = useState(true);
+  const [search, setSearch] = useState("");
   const [layout, setLayout] = useState<Layout>(initialLayout);
   const [insert, setInsert] = useState<{ item: Instruction; seq: number }>();
   const [diagnosed, setDiagnosed] = useState<ProjectProblem[]>([]);
@@ -157,7 +166,7 @@ export function App() {
     const timer = setTimeout(() => store(STORAGE_KEY, text), 400);
     return () => clearTimeout(timer);
   }, [text]);
-  useEffect(() => store("plcloud.layout.lad", JSON.stringify(layout)), [layout]);
+  useEffect(() => store("plcloud.layout.pv", JSON.stringify(layout)), [layout]);
 
   // The compiler's own check, a moment after the last edit.
   useEffect(() => {
@@ -454,7 +463,44 @@ export function App() {
       ],
     },
     { label: t.menuOptions, items: [radioLang("en"), radioLang("tr")] },
+    {
+      label: t.menuHelp,
+      items: [
+        { label: t.help, action: () => window.open(DOCS_URL, "_blank", "noopener") },
+        { label: t.about, action: () => window.alert(`${t.aboutText(VERSION)}\n© Renstek`) },
+      ],
+    },
   ];
+
+  function openEditor(id: EditorId) {
+    setEditors((list) => (list.includes(id) ? list : [...list, id]));
+    setActive(id);
+    setSelected(id === "main" ? "main" : "config");
+  }
+  function closeEditor(id: EditorId) {
+    const rest = editors.filter((e) => e !== id);
+    setEditors(rest);
+    if (active === id) setActive(rest[rest.length - 1] ?? null);
+  }
+  function openItem(item: TreeItem) {
+    if (item === "main") openEditor("main");
+    else if (item === "config" || item === "devices" || item === "plc") openEditor("device");
+    else if (item === "blocks") setBlocksOpen((o) => !o);
+  }
+  function findInProject(text: string) {
+    const what = text.trim().toUpperCase();
+    if (!what) return;
+    const hits: string[] = [];
+    if (block.language === "ladder")
+      block.program.networks.forEach((n, i) => {
+        if (JSON.stringify(n.elements).toUpperCase().includes(`"OPERAND":"${what}`)) hits.push(`Main [OB1] · ${t.lad.network} ${i + 1}`);
+      });
+    if (hits.length) {
+      addLog(t.foundIn(what, hits.join(", ")));
+      openEditor("main");
+    } else addLog(t.notFoundIn(what), "error");
+    setInspector("info");
+  }
 
   if (portal)
     return (
@@ -466,7 +512,10 @@ export function App() {
         project={project}
         version={VERSION}
         docsUrl={DOCS_URL}
-        onProjectView={() => setPortal(false)}
+        onProjectView={(open) => {
+          if (open === "main" || open === "device") openEditor(open);
+          setPortal(false);
+        }}
         onCreate={(x) => {
           if (!mayReplace()) return false;
           replaceProject({ ...newProject(x.name, x.cpu, "ladder"), comment: x.comment });
@@ -479,6 +528,7 @@ export function App() {
         examples={PROJECT_EXAMPLES}
         onExample={(i) => {
           openExample(i);
+          openEditor("main");
           setPortal(false);
         }}
         onCpu={(cpuId) => ps.update((p) => ({ ...p, cpu: cpuId }))}
@@ -486,21 +536,104 @@ export function App() {
     );
 
   const panelShown = target === "app" && showSim;
-  const columns = `${layout.tree}px 5px minmax(0, 1fr) ${panelShown ? "auto " : ""}5px ${layout.cards}px`;
+  const columns = `22px ${layout.tree}px 5px minmax(0, 1fr) ${panelShown ? "auto " : ""}5px ${layout.cards}px 26px`;
   const lastLog = log[log.length - 1];
+  const editorName = (id: EditorId) => (id === "main" ? "Main [OB1]" : `PLC_1 [${theCpu.name}]`);
+
+  const tools = [
+    [
+      { icon: ToolIcon.newProject, title: t.newProjectTool, action: () => setPortal(true) },
+      { icon: ToolIcon.open, title: `${t.openProjectTool} (${shortcut("O")})`, action: openAny },
+      { icon: ToolIcon.save, title: `${t.saveProject} (${shortcut("S")})`, label: t.saveProject, action: saveFile },
+    ],
+    [
+      { icon: ToolIcon.undo, title: `${s.undo} (${shortcut("Z")})`, disabled: !ps.canUndo(block.id), action: () => ps.undo(block.id) },
+      { icon: ToolIcon.redo, title: `${s.redo} (${shortcut("Y")})`, disabled: !ps.canRedo(block.id), action: () => ps.redo(block.id) },
+    ],
+    [
+      { icon: ToolIcon.download, title: `${t.downloadDevice} (${shortcut("L")})`, className: "mb-download", action: () => void download() },
+      { icon: ToolIcon.online, title: t.goOnline, label: t.goOnline, disabled: connected, action: () => void connect() },
+      { icon: ToolIcon.offline, title: t.goOffline, label: t.goOffline, disabled: !connected, action: goOffline },
+    ],
+    [
+      { icon: ToolIcon.run, title: t.startCpu, disabled: !connected || !loaded || running, action: () => void start() },
+      { icon: ToolIcon.stop, title: t.stopCpu, disabled: !running, action: () => void stop() },
+    ],
+  ];
+
+  const prop = (label: string, value: React.ReactNode) => (
+    <tr>
+      <th>{label}</th>
+      <td>{value}</td>
+    </tr>
+  );
+  let properties: React.ReactNode;
+  if (selected === "project")
+    properties = (
+      <table className="pv-props">
+        <tbody>
+          {prop(
+            t.projectName,
+            <input value={project.name} onChange={(e) => ps.update((p) => ({ ...p, name: e.target.value }))} aria-label={t.projectName} />,
+          )}
+          {prop(t.path, t.pathBrowser)}
+          {prop(t.version, `V${VERSION.split(".")[0]}`)}
+          {prop(
+            t.comment,
+            <textarea value={project.comment ?? ""} rows={3} onChange={(e) => ps.update((p) => ({ ...p, comment: e.target.value }))} aria-label={t.comment} />,
+          )}
+        </tbody>
+      </table>
+    );
+  else if (selected === "main" || selected === "blocks")
+    properties = (
+      <table className="pv-props">
+        <tbody>
+          {prop(t.name, "Main")}
+          {prop(t.number, "OB1")}
+          {prop(t.language, "LAD")}
+          {prop(t.networks, block.language === "ladder" ? block.program.networks.length : 0)}
+        </tbody>
+      </table>
+    );
+  else if (selected === "devices")
+    properties = (
+      <div className="pv-empty">
+        <h4>{t.noPropsTitle}</h4>
+        <p>{t.noPropsText}</p>
+      </div>
+    );
+  else
+    properties = (
+      <div className="pv-props-device">
+        <b>PLC_1</b>
+        <CpuSummary s={s} id={project.cpu} />
+      </div>
+    );
 
   return (
-    <div className="app tia lad-app" style={{ gridTemplateRows: `auto minmax(0, 1fr) 5px ${layout.bottom}px auto` }}>
+    <div className="pv" style={{ gridTemplateRows: `auto auto minmax(0, 1fr) auto` }}>
       <MenuBar
         menus={menus}
-        start={<Logo size={22} />}
+        start={<Logo size={20} />}
         end={
-          <div className="menubar-end">
-            <button className="mb-download" onClick={() => void download()} title={`${t.downloadDevice} (${shortcut("L")})`}>
-              ⬇ {t.downloadDevice}
-            </button>
-            <strong className="mb-brand">PLCloud</strong>
-          </div>
+          <span className="pv-claim">
+            <span>Renstek Automation</span>
+            <strong>PORTAL</strong>
+          </span>
+        }
+      />
+      <Toolbar
+        groups={tools}
+        search={
+          <input
+            className="pv-search"
+            value={search}
+            placeholder={t.searchProject}
+            aria-label={t.searchProject}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && findInProject(search)}
+          />
         }
       />
       <input
@@ -514,45 +647,137 @@ export function App() {
           e.target.value = "";
         }}
       />
-      <main className="workspace" style={{ gridTemplateColumns: columns }}>
-        <nav className="lad-tree" aria-label={t.projectTree}>
-          <div className="pane-title">{t.projectTree}</div>
-          <ul>
-            <li className="lad-tree-row">
-              <TreeIcon kind="project" /> {project.name || "?"}
-            </li>
-            <li className="lad-tree-row depth1">
-              <TreeIcon kind="cpu" /> PLC_1 [{theCpu.name}]
-            </li>
-            <li className="lad-tree-row depth2">
-              <TreeIcon kind="folder" /> {t.programBlocks}
-            </li>
-            <li className="lad-tree-row depth3 selected">
-              <TreeIcon kind="ob" /> Main [OB1]
-              {problemCount > 0 && <span className="count">{problemCount}</span>}
-            </li>
-          </ul>
-        </nav>
-        <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("tree", d, done)} />
-        <div className="editor-pane">
-          <div className="editor-title">
-            <span className="crumbs">
-              {project.name || "?"} <span className="crumb-sep">▸</span> PLC_1 [{theCpu.name}] <span className="crumb-sep">▸</span> {t.programBlocks}{" "}
-              <span className="crumb-sep">▸</span> Main [OB1]
-            </span>
+      <main className="pv-main" style={{ gridTemplateColumns: columns }}>
+        <button className="pv-start-strip" onClick={() => setPortal(true)} title={t.portalView}>
+          <span>{t.portalStart}</span>
+        </button>
+
+        <div className="pv-left" style={{ gridTemplateRows: `auto auto minmax(0, 1fr) auto 180px` }}>
+          <PaneTitle title={t.projectTree} />
+          <div className="pv-tabs">
+            <span className="active">{t.devices}</span>
           </div>
-          {block.language === "ladder" && (
-            <LadEditor
-              t={t}
-              program={block.program}
-              onChange={(program, merge) => ps.setProgram(block.id, program, merge)}
-              problems={blockProblems}
-              insert={insert}
-              onUndo={() => ps.undo(block.id)}
-              onRedo={() => ps.redo(block.id)}
-            />
-          )}
+          <ProjectTree
+            t={t}
+            projectName={project.name}
+            cpuName={theCpu.name}
+            problems={problemCount}
+            selected={selected}
+            onSelect={setSelected}
+            onOpen={openItem}
+            blocksOpen={blocksOpen}
+            onToggleBlocks={() => setBlocksOpen((o) => !o)}
+          />
+          <div className="pv-subtitle">▾ {t.detailsView}</div>
+          <DetailsView t={t} item={selected} cpu={theCpu} networks={block.language === "ladder" ? block.program.networks : []} />
         </div>
+        <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("tree", d, done)} />
+
+        <div className="pv-center" style={{ gridTemplateRows: `minmax(0, 1fr) 5px ${layout.bottom}px` }}>
+          <div className={`pv-work${active ? "" : " empty"}`}>
+            {active && (
+              <div className="pv-editor-title">
+                <span className="crumbs">
+                  {project.name || "?"} <span className="crumb-sep">▸</span> PLC_1 [{theCpu.name}]
+                  {active === "main" ? (
+                    <>
+                      {" "}
+                      <span className="crumb-sep">▸</span> {t.programBlocks} <span className="crumb-sep">▸</span> Main [OB1]
+                    </>
+                  ) : (
+                    <>
+                      {" "}
+                      <span className="crumb-sep">▸</span> {t.deviceConfig}
+                    </>
+                  )}
+                </span>
+                <button className="pv-close" title={t.closeEditor} aria-label={t.closeEditor} onClick={() => closeEditor(active)}>
+                  ×
+                </button>
+              </div>
+            )}
+            {active === "main" && block.language === "ladder" && (
+              <LadEditor
+                t={t}
+                program={block.program}
+                onChange={(program, merge) => ps.setProgram(block.id, program, merge)}
+                problems={blockProblems}
+                insert={insert}
+                onUndo={() => ps.undo(block.id)}
+                onRedo={() => ps.redo(block.id)}
+              />
+            )}
+            {active === "device" && (
+              <div className="pv-device">
+                <div className="pv-device-card">
+                  <DeviceImage />
+                  <div>
+                    <b>PLC_1</b>
+                    <div>{theCpu.name}</div>
+                    <div className="muted">{theCpu.family}</div>
+                  </div>
+                </div>
+                <DeviceCatalog t={t} value={project.cpu} onSelect={(cpuId) => ps.update((p) => ({ ...p, cpu: cpuId }))} />
+              </div>
+            )}
+          </div>
+          <Splitter direction="horizontal" label={s.resizePanel} onResize={(d, done) => resize("bottom", d, done)} />
+          <section className="pv-inspector" aria-label={t.properties}>
+            <div className="pv-inspector-tabs" role="tablist">
+              {(["properties", "info", "diagnostics"] as InspectorTab[]).map((k) => (
+                <button key={k} role="tab" aria-selected={inspector === k} className={inspector === k ? "active" : ""} onClick={() => setInspector(k)}>
+                  {k === "properties" ? t.properties : k === "info" ? t.info : t.diagnostics}
+                  {k === "info" && problemCount > 0 && <span className="count">{problemCount}</span>}
+                </button>
+              ))}
+            </div>
+            <div className="pv-inspector-sub">
+              <span className="active">{inspector === "properties" ? t.general : inspector === "info" ? t.general : t.deviceInfo}</span>
+            </div>
+            <div className="pv-inspector-body">
+              {inspector === "properties" && properties}
+              {inspector === "info" && (
+                <ul className="lad-info-list">
+                  {problemCount === 0 ? (
+                    <li className="ok">✔ {t.lad.noProblems}</li>
+                  ) : (
+                    <>
+                      <li className="error">✖ {t.lad.problems(problemCount)}</li>
+                      {allProblems.map((p, i) => {
+                        const at = p.at.kind === "block" ? p.at.at : undefined;
+                        const where = at && (at.kind === "element" || at.kind === "network") ? `${t.lad.network} ${at.network + 1}: ` : "";
+                        return (
+                          <li key={i} className="error">
+                            {where}
+                            {p.message}
+                          </li>
+                        );
+                      })}
+                    </>
+                  )}
+                  {[...log].reverse().slice(0, 50).map((l, i) => (
+                    <li key={`log${i}`} className={l.level}>
+                      <span className="muted">{l.time.toLocaleTimeString()}</span> {l.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {inspector === "diagnostics" && (
+                <table className="pv-props">
+                  <tbody>
+                    {prop(t.device, `PLC_1 [${theCpu.name}]`)}
+                    {prop(t.connection, `${target === "app" ? t.simBuiltIn : t.simWindow} · ${connected ? t.connected : t.notConnectedShort}`)}
+                    {connected && prop(t.onlineStatus, server)}
+                    {prop(t.operatingMode, connected ? plcState : "–")}
+                    {prop(t.programLoaded, t.yesNo(connected && loaded))}
+                    {fault && prop(t.fault, <span className="error">{fault}</span>)}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </section>
+        </div>
+
         {panelShown && (
           <Simulator
             s={s}
@@ -574,86 +799,82 @@ export function App() {
           />
         )}
         <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("cards", d, done)} />
-        <aside className="lad-cards">
-          <div className="lad-card-tabs" role="tablist">
-            {(["instructions", "test"] as Card[]).map((c) => (
-              <button key={c} role="tab" aria-selected={card === c} className={card === c ? "active" : ""} onClick={() => setCard(c)}>
-                {c === "instructions" ? t.lad.instructions : t.lad.test}
-              </button>
-            ))}
+
+        <aside className="pv-tasks">
+          <PaneTitle title={t.taskTasks} />
+          <div className="pv-subtitle strong">{taskTab === "instructions" ? t.taskInstructions : t.taskTesting}</div>
+          <div className="pv-tasks-body">
+            {taskTab === "instructions" && (
+              <>
+                <div className="pv-section">▾ {t.basicInstructions}</div>
+                <InstructionList t={t} onInsert={(item) => {
+                  openEditor("main");
+                  setInsert({ item, seq: Date.now() });
+                }} />
+              </>
+            )}
+            {taskTab === "testing" && (
+              <>
+                <div className="pv-section">▾ {t.cpuPanel}</div>
+                <div className="lad-test">
+                  <div className="op-name">PLC_1 [{theCpu.name}]</div>
+                  <div className="lad-test-state">
+                    <span className={`op-led run${running ? " on" : ""}`}>
+                      <i /> RUN
+                    </span>
+                    <span className={`op-led stop${connected && !running ? " on" : ""}`}>
+                      <i /> STOP
+                    </span>
+                    <span className={`op-led error${plcState === "FAULT" ? " on" : ""}`}>
+                      <i /> ERROR
+                    </span>
+                  </div>
+                  <button className="primary" onClick={() => void download()}>
+                    ⬇ {t.downloadDevice}
+                  </button>
+                  <div className="lad-test-buttons">
+                    <button disabled={!connected || !loaded || running} onClick={() => void start()}>
+                      RUN
+                    </button>
+                    <button disabled={!running} onClick={() => void stop()}>
+                      STOP
+                    </button>
+                  </div>
+                  {fault && <p className="op-fault">{fault}</p>}
+                  <p className="ins-hint">{connected ? `${t.onlineStatus}: ${server} · ${plcState}` : s.notConnected}</p>
+                </div>
+              </>
+            )}
           </div>
-          {card === "instructions" && <InstructionList t={t} onInsert={(item) => setInsert({ item, seq: Date.now() })} />}
-          {card === "test" && (
-            <div className="lad-test">
-              <div className="op-name">PLC_1 [{theCpu.name}]</div>
-              <div className="lad-test-state">
-                <span className={`op-led run${running ? " on" : ""}`}>
-                  <i /> RUN
-                </span>
-                <span className={`op-led stop${connected && !running ? " on" : ""}`}>
-                  <i /> STOP
-                </span>
-                <span className={`op-led error${plcState === "FAULT" ? " on" : ""}`}>
-                  <i /> ERROR
-                </span>
-              </div>
-              <button className="primary" onClick={() => void download()}>
-                ⬇ {t.downloadDevice}
-              </button>
-              <div className="lad-test-buttons">
-                <button disabled={!connected || !loaded || running} onClick={() => void start()}>
-                  RUN
-                </button>
-                <button disabled={!running} onClick={() => void stop()}>
-                  STOP
-                </button>
-              </div>
-              {fault && <p className="op-fault">{fault}</p>}
-              <p className="ins-hint">{connected ? `${t.onlineStatus}: ${server} · ${plcState}` : s.notConnected}</p>
-            </div>
-          )}
         </aside>
+        <SideTabs<TaskTab>
+          tabs={[
+            ["instructions", t.taskInstructions],
+            ["testing", t.taskTesting],
+          ]}
+          value={taskTab}
+          onChange={setTaskTab}
+        />
       </main>
-      <Splitter direction="horizontal" label={s.resizePanel} onResize={(d, done) => resize("bottom", d, done)} />
-      <section className="lad-info" aria-label={t.lad.info}>
-        <div className="pane-title">
-          {t.lad.info}
-          {problemCount > 0 && <span className="count">{problemCount}</span>}
-        </div>
-        <ul className="lad-info-list">
-          {problemCount === 0 ? (
-            <li className="ok">✔ {t.lad.noProblems}</li>
-          ) : (
-            <>
-              <li className="error">✖ {t.lad.problems(problemCount)}</li>
-              {allProblems.map((p, i) => {
-                const at = p.at.kind === "block" ? p.at.at : undefined;
-                const where = at && (at.kind === "element" || at.kind === "network") ? `${t.lad.network} ${at.network + 1}: ` : "";
-                return (
-                  <li key={i} className="error">
-                    {where}
-                    {p.message}
-                  </li>
-                );
-              })}
-            </>
-          )}
-          {[...log].reverse().slice(0, 30).map((l, i) => (
-            <li key={`log${i}`} className={l.level}>
-              <span className="muted">{l.time.toLocaleTimeString()}</span> {l.text}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <footer className="statusbar">
+      <footer className="statusbar pv-status">
         <button className="sb-portal" onClick={() => setPortal(true)}>
           ◂ {t.portalView}
         </button>
+        {editors.map((id) => (
+          <button key={id} className={`sb-editor${active === id ? " active" : ""}`} onClick={() => setActive(id)}>
+            {editorName(id)}
+          </button>
+        ))}
         <span className="grow" />
-        {lastLog && <span className={`sb-message ${lastLog.level}`}>{lastLog.text}</span>}
+        {lastLog ? (
+          <span className={`sb-message ${lastLog.level}`}>
+            {lastLog.level === "error" ? "✖" : "✔"} {lastLog.text}
+          </span>
+        ) : (
+          <span className="sb-message info">✔ {t.projectOpened(project.name)}</span>
+        )}
         <span className={`sb-state${running ? " run" : ""}`}>{connected ? `PLCloudSim · ${plcState}` : s.notConnected}</span>
       </footer>
     </div>
   );
 }
-
