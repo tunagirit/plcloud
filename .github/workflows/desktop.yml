@@ -87,15 +87,25 @@ jobs:
           releaseName: PLCloud ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }} (beta)
           releaseCommitish: ${{ github.sha }}
           releaseBody: |
-            ⚠️ **Beta.** PLCloud is being rebuilt step by step: this version has the portal (existing / new / ready projects, hardware catalog of S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs, settings) and a new ladder editor with contacts and coils only (NO, NC, NOT, P, N, output, set, reset coils) with drag and drop: left/right of an element in series, below it a parallel branch. Timers, counters and the other instructions come back in the next versions. Expect changes and bugs; please report them in Issues.
+            ⚠️ **Beta — the first public version of PLCloud, a Renstek product.**
 
-            ⚠️ **Beta sürüm.** PLCloud adım adım yeniden kuruluyor: bu sürümde portal (mevcut / yeni / hazır projeler, S7-200, S7-1200, S7-1500, ET 200SP, S7-300 ve S7-400 CPU kataloğu, ayarlar) ve yalnızca kontak ve bobinli yeni ladder editörü (NO, NC, NOT, P, N, çıkış, set, reset bobinleri) var; sürükle-bırak ile elemanın sağına/soluna seri, altına paralel kol. Zamanlayıcılar, sayıcılar ve diğer komutlar sonraki sürümlerde gelecek. Değişiklik ve hatalar olabilir; lütfen Issues'a bildirin.
+            - 🧭 Portal: existing projects, a step-by-step new-project wizard and 10 example projects
+            - 🗂️ Hardware catalog: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs
+            - 🪜 Ladder editor: NO, NC, NOT, P, N contacts; output, set and reset coils; drag and drop in series (left/right) or as a parallel branch (below)
+            - 🧪 PLCloudSim: the virtual PLC with RUN/STOP, input switches and output LEDs
 
-            🖥️ PLCloud desktop app with the PLCloudSim simulator built in. Windows: `…_x64-setup.exe` or `.msi`. macOS: `.dmg` (`aarch64` = Apple Silicon, `x64` = Intel). Linux: `.AppImage`, `.deb` or `.rpm`.
+            Timers, counters and more instructions come step by step in the next versions.
 
-            The installers are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time you open them (Windows: *More info → Run anyway*; macOS: right-click → *Open*).
+            ⚠️ **Beta — Renstek ürünü PLCloud'un ilk sürümü.**
 
-            🖥️ PLCloudSim simülatörü yerleşik PLCloud masaüstü uygulaması. Windows: `…_x64-setup.exe` veya `.msi`. macOS: `.dmg`. Linux: `.AppImage`, `.deb` veya `.rpm`. Kurulum dosyaları henüz imzalı değil (Windows: *Ek bilgi → Yine de çalıştır*).
+            - 🧭 Portal: mevcut projeler, adım adım yeni proje sihirbazı ve 10 örnek proje
+            - 🗂️ Donanım kataloğu: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 ve S7-400 CPU'ları
+            - 🪜 Ladder editörü: NO, NC, NOT, P, N kontaklar; çıkış, set ve reset bobinleri; sürükle-bırak ile seri (sağa/sola) veya paralel kol (altına)
+            - 🧪 PLCloudSim: RUN/STOP, giriş anahtarları ve çıkış LED'leri olan sanal PLC
+
+            Zamanlayıcılar, sayıcılar ve diğer komutlar sonraki sürümlerde adım adım gelecek.
+
+            🖥️ Windows: `…_x64-setup.exe` / `.msi` · macOS: `.dmg` · Linux: `.AppImage`, `.deb`, `.rpm`. The installers are not code-signed yet / Kurulum dosyaları henüz imzalı değil (Windows: *More info → Run anyway* / *Ek bilgi → Yine de çalıştır*; macOS: right-click → *Open* / sağ tık → *Aç*).
           releaseDraft: ${{ github.ref_type == 'tag' }}
           prerelease: true
           args: ${{ matrix.args }}
