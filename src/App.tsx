@@ -468,9 +468,9 @@ export function App() {
         docsUrl={DOCS_URL}
         onProjectView={() => setPortal(false)}
         onCreate={(x) => {
-          if (!mayReplace()) return;
+          if (!mayReplace()) return false;
           replaceProject({ ...newProject(x.name, x.cpu, "ladder"), comment: x.comment });
-          setPortal(false);
+          return true;
         }}
         onOpenFile={() => {
           openAny();
