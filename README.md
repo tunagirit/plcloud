@@ -1,18 +1,19 @@
 <div align="center">
 
-# ☁️ PLCloud
+<img src="public/logo.svg" width="96" alt="PLCloud" />
 
-### Web-based PLC engineering platform — write, simulate and deploy PLC programs right from your browser.
+# Renstek PLCloud
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-beta-orange.svg)](#-roadmap)
+### Web-based PLC engineering — write a ladder program in the browser and test it on a virtual PLC.
+
+[![Status](https://img.shields.io/badge/status-beta-orange.svg)](#%EF%B8%8F-roadmap)
 [![Rust](https://img.shields.io/badge/built%20with-Rust-dea584.svg?logo=rust)](https://www.rust-lang.org/)
 [![WebAssembly](https://img.shields.io/badge/simulator-WebAssembly-654ff0.svg?logo=webassembly)](https://github.com/tunagirit/plcloudsim)
 [![Tauri](https://img.shields.io/badge/desktop-Tauri-24c8db.svg?logo=tauri)](https://tauri.app/)
 [![TypeScript](https://img.shields.io/badge/UI-TypeScript%20%2B%20React-3178c6.svg?logo=typescript)](https://www.typescriptlang.org/)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#-contributing)
-[![Made in Türkiye](https://img.shields.io/badge/Made%20in-T%C3%BCrkiye-red.svg)](#)
 [![Renstek](https://img.shields.io/badge/by-Renstek-f07d19.svg)](https://github.com/tunagirit)
+
+**[▶ Open PLCloud](https://tunagirit.github.io/plcloud/)** · **[⬇ Download](https://github.com/tunagirit/plcloud/releases)** · **[🧪 PLCloudSim](https://github.com/tunagirit/plcloudsim)**
 
 **[🇬🇧 English](#-english)** · **[🇹🇷 Türkçe](#-türkçe)**
 
@@ -24,126 +25,39 @@
 
 ### 💡 What is PLCloud?
 
-PLCloud is an open-source, browser-based engineering environment for industrial automation. The goal is simple: **no heavy installs, no license dongles, no "works only on that one laptop"** — just open a browser and start programming your PLC.
+PLCloud is a PLC engineering environment that runs in the browser: no heavy installs, no license dongles. You pick a CPU from the hardware catalog, draw your ladder program with drag and drop, and press **⬇ Download** to run it on [PLCloudSim](https://github.com/tunagirit/plcloudsim), the virtual PLC written in **Rust**.
 
-> ⚠️ **Status:** PLCloud is in early development. Nothing here is ready for production use yet. Star ⭐ the repo to follow along!
+PLCloud is a **Renstek** product, designed and developed by Renstek alone. It grows step by step; every version on the Releases page is a beta.
 
-### ✨ Planned Features
+### ✨ What it does today
 
-- 🌐 **Zero install** — runs entirely in the browser
-- 📝 **IEC 61131-3 editors** — Structured Text (ST/SCL), Ladder (LAD) and Function Block Diagram (FBD)
-- 🧪 **PLCloudSim** — a separate simulator app: test your logic without real hardware
-- 🔌 **Hardware connectivity** — talk to real PLCs through a lightweight local gateway agent
-- 📊 **Online monitoring** — watch tags and variables live
-- 👥 **Collaboration** — share projects and work together in real time
-- 🗂️ **Version control friendly** — projects stored as readable text files
+- 🧭 **Portal:** existing projects, a step-by-step new-project wizard and 10 ready-made example projects
+- 🗂️ **Hardware catalog:** S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs with their I/O and memory
+- 🪜 **Ladder editor:** NO / NC / NOT / P / N contacts, output, set and reset coils; drop right or left to add in series, drop below to make a parallel branch
+- 🧪 **Test on a virtual PLC:** PLCloudSim opens in its own window with RUN/STOP, input switches and output LEDs
+- 🖥️ **Desktop app** for Windows, macOS and Linux
+- 🌍 English and Turkish
+
+### 📦 Try it
+
+- **Web:** <https://tunagirit.github.io/plcloud/>. Nothing to install.
+- **Desktop:** installers on the [Releases](https://github.com/tunagirit/plcloud/releases) page (`.exe` / `.msi` for Windows, `.dmg` for macOS, `.AppImage` / `.deb` / `.rpm` for Linux). The installers are not code-signed yet: on Windows choose *More info → Run anyway*, on macOS right-click the app and choose *Open*.
 
 ### 🗺️ Roadmap
 
-- [x] 🏗️ Project structure & tech stack
-- [x] 📝 Structured Text editor: syntax highlighting, autocompletion, live error checking
-- [x] ⚙️ ST compiler (built in [PLCloudSim](https://github.com/tunagirit/plcloudsim), shared via WebAssembly)
-- [x] 🧪 Software PLC simulator, in the browser or as a native app
-- [x] 📊 Watch table: live values, modify and force variables, live values on hover
-- [x] 🗂️ Projects: program, function blocks and functions in ST, LAD or FBD, with PLC tags
-- [x] 🏭 S7-200 style programming: CPU 221 – 226, MAIN and subroutines, I/Q/M/V/SM addresses, T and C timers/counters
-- [x] 🗒️ Symbol table, status chart, data block and system block
-- [x] 🧪 [PLCloudSim](https://tunagirit.github.io/plcloudsim/) as a separate app in its own window: the CPU with RUN/STOP, input switches, output LEDs and analog sliders
-- [ ] 📈 Saved watch/force tables, trend
-- [x] 🖥️ Desktop app (Tauri)
-- [x] 🪜 Ladder (LAD) editor with live power flow
-- [x] 🧩 Function Block Diagram (FBD) editor
-- [x] 🪟 Simple workspace: menu bar, toolbar, project/instruction tree, editor tabs
-- [ ] 🔌 Gateway agent for real hardware
-- [ ] 👥 Multi-user collaboration
-
-### 📦 Download and try
-
-- **Web:** open <https://tunagirit.github.io/plcloud/>. Nothing to install. The simulator is a separate app, [PLCloudSim](https://tunagirit.github.io/plcloudsim/); PLCloud opens it in its own window when you press **⬇ Download**.
-- **Windows, macOS, Linux:** installers are on the [Releases](https://github.com/tunagirit/plcloud/releases) page. On Windows take `PLCloud_<version>_x64-setup.exe` (or the `.msi`), on macOS the `.dmg` (`aarch64` for Apple Silicon, `x64` for Intel), on Linux the `.AppImage`, `.deb` or `.rpm`. The simulator is built in. The installers are not code-signed yet: on Windows choose *More info → Run anyway*, on macOS right-click the app and choose *Open*.
-- **PLCloudSim on its own** (optional, e.g. for a second computer): [PLCloudSim releases](https://github.com/tunagirit/plcloudsim/releases).
-
-No real PLC is needed: PLCloud is for writing programs and testing them in the simulator. Connecting real hardware comes later (gateway).
-
-### 🪟 The workspace
-
-PLCloud starts in the **portal view**: Start (Existing project, New project, Ready projects), Devices & networks (Show all devices, Change device) and PLC programming, with **Settings** (interface language) at the bottom left. **New project** is a step-by-step wizard: name, author, comment, PLC family, CPU from the hardware catalog, summary. **Change device** opens the hardware catalog: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs with their I/O, memory, interfaces, signal modules, HSC/PTO and F/T variants (typical datasheet values). The simulator gets the I/O of the selected CPU (32 DI / 32 DQ / 4 AI / 2 AQ of simulated signal modules for CPUs without on-board I/O).
-
-The **project view** is being rebuilt step by step. For now it has the main program **Main [OB1]** in ladder (LAD) with **contacts and coils** only:
-
-| Area | What it does |
-|---|---|
-| **Menu bar** | Project (open, save, portal view), Edit (undo/redo), Online (download, RUN, STOP), Options (language); **⬇ Download** on the right |
-| **Project tree** (left) | The project, the CPU and Main [OB1] |
-| **Editor** (middle) | The networks of Main |
-| **Instructions** (right) | Normally open / normally closed contact, NOT, positive / negative edge (P / N), output coil, set coil (S), reset coil (R) |
-| **Testing** (right) | Download, RUN / STOP, the state of the CPU |
-| **Info** (bottom) | Errors of the program and messages |
-
-### 🚀 Getting Started
-
-You need [Node.js](https://nodejs.org/) 20+ and, to build the simulator, [Rust](https://rustup.rs/) 1.88+.
-
-```bash
-npm install
-
-# One-time: build the PLCloudSim simulator for the browser.
-# Uses ../plcloudsim if it exists, otherwise clones it.
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130
-npm run sim
-
-# Start PLCloud on http://localhost:5173
-npm run dev
-```
-
-**Drag** a contact or coil from the instruction list onto a network: a dashed square shows where it goes. Left or right of an element puts it in series, **below an element makes a parallel branch** (an OR; below a coil: a second output). Contacts always go before the coils. Type the address above the element (`I0.0`, `Q0.0`, `M0.0`, `SM0.5`). Elements in the network can be dragged the same way; click one and press **Delete** to remove it. Double-clicking an instruction inserts it after the selected element. See [docs/ladder.md](docs/ladder.md).
-
-**Ready projects** has 10 example programs with contacts and coils: motor start/stop (self-holding), motor with set/reset, forward/reverse motor, two-hand control, tank filling, garage door, conveyor, alarm with acknowledge, toggle light and quiz buzzer.
-
-Press **⬇ Download**: the program is checked, PLCloud opens the **PLCloudSim** window (allow pop-ups if the browser asks), loads the program into it and asks whether to switch to **RUN**. Then flip the input switches in PLCloudSim and watch the output LEDs.
-
-Projects are saved as one `.plc200.json` file.
-
-While developing, PLCloud opens the PLCloudSim app from `http://localhost:5174/` (`npm run dev` in `plcloudsim/app`).
-
-Other commands: `npm test` (unit tests), `npm run typecheck`, `npm run build` (static site in `dist/`).
-
-#### 🖥️ Desktop app
-
-The desktop app has the simulator built in (no browser, no separate process) and opens and saves `.plc200.json` projects with native dialogs. It needs Rust 1.92+ and, on Linux, `libwebkit2gtk-4.1-dev librsvg2-dev libappindicator3-dev patchelf` ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
-
-```bash
-npm run sim            # once, as above
-npm run tauri dev      # run with hot reload
-npm run tauri build    # installers in src-tauri/target/release/bundle/
-```
-
-Pushing to the `release` branch builds installers for Windows, macOS and Linux on GitHub Actions and publishes them as a release named after the version in `src-tauri/tauri.conf.json` (a `v*` tag does the same as a draft release). They are not code-signed yet, so Windows and macOS will warn on first launch.
-
-### 🧱 How it fits together
-
-```
-┌──────────────────────── PLCloud (this repo) ────────────────────────┐
-│  React + TypeScript UI · portal · LAD editor                        │
-│                         │ JSON-RPC (docs/protocol.md)               │
-│            ┌────────────┴─────────────┐                             │
-│   in this browser                PLCloudSim on this computer        │
-│   (WebAssembly)                  (WebSocket ws://127.0.0.1:7461/v0) │
-└────────────┬─────────────────────────────┬──────────────────────────┘
-             └────── PLCloudSim (Rust): compiler + virtual PLC ───────┘
-```
-
-The same Rust compiler checks your code while you type and runs it in the simulator, so the editor and the PLC always agree. The ladder program is translated to Structured Text in PLCloud and compiled by the PLCloudSim compiler (Rust, as WebAssembly in the browser), so the editor and the simulator always agree.
-
-### 🤝 Contributing
-
-Contributions, ideas and feedback are very welcome! Feel free to open an [issue](../../issues) or submit a pull request.
-
-### 📜 License
-
-PLCloud is licensed under the [GNU Affero General Public License v3.0](LICENSE).
-If you modify PLCloud and offer it to users over a network, you must make your modified source code available under the same license.
+- [x] 🧭 Portal, new-project wizard and example projects
+- [x] 🗂️ Hardware catalog
+- [x] 🪜 Ladder: contacts and coils with drag and drop, series and parallel branches
+- [x] 🧪 PLCloudSim window: download, RUN/STOP, inputs and outputs
+- [x] 🖥️ Desktop app (beta)
+- [ ] ⏱️ Timers (TON, TOF, TP)
+- [ ] 🔢 Counters (CTU, CTD, CTUD)
+- [ ] 💡 Live power flow in the editor
+- [ ] 🏷️ Symbol table: names for addresses
+- [ ] ➗ Compare, move and math boxes
+- [ ] 📊 Status chart: watch and force values
+- [ ] 🧩 FBD and Structured Text editors
+- [ ] 🔌 Connection to real PLCs
 
 ---
 
@@ -151,128 +65,48 @@ If you modify PLCloud and offer it to users over a network, you must make your m
 
 ### 💡 PLCloud nedir?
 
-PLCloud, endüstriyel otomasyon için açık kaynaklı, tarayıcı tabanlı bir mühendislik ortamıdır. Amaç basit: **ağır kurulumlar yok, lisans dongle'ları yok, "sadece o bilgisayarda çalışıyor" derdi yok.** Tarayıcıyı açın ve PLC'nizi programlamaya başlayın.
+PLCloud, tarayıcıda çalışan bir PLC mühendislik ortamıdır: ağır kurulum yok, lisans dongle'ı yok. Donanım kataloğundan CPU'yu seçersiniz, ladder programınızı sürükle-bırak ile çizersiniz ve **⬇ Cihaza yükle**'ye basınca program **Rust** ile yazılmış sanal PLC [PLCloudSim](https://github.com/tunagirit/plcloudsim) üzerinde çalışır.
 
-> ⚠️ **Durum:** PLCloud erken geliştirme aşamasındadır. Henüz üretim ortamında kullanıma hazır değildir. Gelişmeleri takip etmek için repoya yıldız ⭐ verin!
+PLCloud bir **Renstek** ürünüdür; tasarımı ve geliştirmesi yalnızca Renstek tarafından yapılır. Adım adım büyüyor; Releases sayfasındaki her sürüm beta sürümdür.
 
-### ✨ Planlanan Özellikler
+### ✨ Bugün neler yapıyor?
 
-- 🌐 **Kurulum gerektirmez**: Tamamen tarayıcıda çalışır
-- 📝 **IEC 61131-3 editörleri**: Structured Text (ST/SCL), Ladder (LAD) ve Function Block Diagram (FBD)
-- 🧪 **PLCloudSim**: ayrı bir simülatör uygulaması; mantığınızı gerçek donanım olmadan test edin
-- 🔌 **Donanım bağlantısı**: Hafif bir yerel gateway ajanı üzerinden gerçek PLC'lerle haberleşme
-- 📊 **Online izleme**: Tag ve değişkenleri canlı takip edin
-- 👥 **Ortak çalışma**: Projeleri paylaşın, gerçek zamanlı birlikte çalışın
-- 🗂️ **Versiyon kontrolüne uygun**: Projeler okunabilir metin dosyaları olarak saklanır
+- 🧭 **Portal:** mevcut projeler, adım adım yeni proje sihirbazı ve 10 hazır örnek proje
+- 🗂️ **Donanım kataloğu:** G/Ç ve bellek bilgileriyle S7-200, S7-1200, S7-1500, ET 200SP, S7-300 ve S7-400 CPU'ları
+- 🪜 **Ladder editörü:** NO / NC / NOT / P / N kontaklar, çıkış, set ve reset bobinleri; sağına veya soluna bırakınca seri, altına bırakınca paralel kol
+- 🧪 **Sanal PLC'de deneme:** PLCloudSim kendi penceresinde açılır; RUN/STOP, giriş anahtarları ve çıkış LED'leri
+- 🖥️ Windows, macOS ve Linux için **masaüstü uygulaması**
+- 🌍 Türkçe ve İngilizce
+
+### 📦 Deneyin
+
+- **Web:** <https://tunagirit.github.io/plcloud/>. Kurulum gerekmez.
+- **Masaüstü:** kurulum dosyaları [Releases](https://github.com/tunagirit/plcloud/releases) sayfasında (Windows için `.exe` / `.msi`, macOS için `.dmg`, Linux için `.AppImage` / `.deb` / `.rpm`). Kurulum dosyaları henüz imzalı değil: Windows'ta *Ek bilgi → Yine de çalıştır*, macOS'ta uygulamaya sağ tıklayıp *Aç* seçin.
 
 ### 🗺️ Yol Haritası
 
-- [x] 🏗️ Proje yapısı ve teknoloji seçimi
-- [x] 📝 Structured Text editörü: söz dizimi renklendirme, otomatik tamamlama, anlık hata denetimi
-- [x] ⚙️ ST derleyicisi ([PLCloudSim](https://github.com/tunagirit/plcloudsim) içinde yazılır, WebAssembly ile paylaşılır)
-- [x] 🧪 Tarayıcıda veya yerel uygulama olarak çalışan yazılımsal PLC simülatörü
-- [x] 📊 İzleme tablosu: canlı değerler, değişken değiştirme ve zorlama (force), üzerine gelince canlı değer
-- [x] 🗂️ Projeler: ST, LAD veya FBD ile program, fonksiyon blokları ve fonksiyonlar, PLC tag'leri
-- [x] 🏭 S7-200 tarzı programlama: CPU 221 – 226, MAIN ve alt programlar, I/Q/M/V/SM adresleri, T ve C zamanlayıcı/sayıcılar
-- [x] 🗒️ Sembol tablosu, durum tablosu, veri bloğu ve sistem bloğu
-- [x] 🧪 Kendi penceresinde ayrı bir uygulama olarak [PLCloudSim](https://tunagirit.github.io/plcloudsim/): RUN/STOP, giriş anahtarları, çıkış LED'leri ve analog sürgülerle CPU
-- [ ] 📈 Kayıtlı izleme/zorlama tabloları, trend
-- [x] 🖥️ Masaüstü uygulaması (Tauri)
-- [x] 🪜 Canlı enerji akışı gösteren Ladder (LAD) editörü
-- [x] 🧩 Function Block Diagram (FBD) editörü
-- [x] 🪟 Sade çalışma alanı: menü çubuğu, araç çubuğu, proje/komut ağacı, editör sekmeleri
-- [ ] 🔌 Gerçek donanım için gateway ajanı
-- [ ] 👥 Çok kullanıcılı ortak çalışma
-
-### 📦 İndirme ve deneme
-
-- **Web:** <https://tunagirit.github.io/plcloud/> adresini açın. Kurulum gerekmez. Simülatör ayrı bir uygulamadır, [PLCloudSim](https://tunagirit.github.io/plcloudsim/); **⬇ Yükle**'ye bastığınızda PLCloud onu kendi penceresinde açar.
-- **Windows, macOS, Linux:** kurulum dosyaları [Releases](https://github.com/tunagirit/plcloud/releases) sayfasındadır. Windows'ta `PLCloud_<sürüm>_x64-setup.exe` (veya `.msi`), macOS'ta `.dmg` (Apple Silicon için `aarch64`, Intel için `x64`), Linux'ta `.AppImage`, `.deb` veya `.rpm` dosyasını indirin. Simülatör yerleşiktir. Kurulum dosyaları henüz kod imzalı değildir: Windows'ta *Ek bilgi → Yine de çalıştır*, macOS'ta uygulamaya sağ tıklayıp *Aç* seçin.
-- **Yalnız PLCloudSim** (isteğe bağlı, ör. ikinci bir bilgisayar için): [PLCloudSim sürümleri](https://github.com/tunagirit/plcloudsim/releases).
-
-Gerçek bir PLC gerekmez: PLCloud program yazmak ve simülatörde test etmek içindir. Gerçek donanım bağlantısı (gateway) daha sonra gelecek.
-
-### 🪟 Çalışma alanı
-
-PLCloud **portal görünümü** ile açılır: Başlat (Mevcut proje, Yeni proje, Hazır projeler), Cihazlar ve ağlar (Tüm cihazları göster, Cihazı değiştir) ve PLC programlama; sol altta **Ayarlar** (arayüz dili). **Yeni proje** adım adım bir sihirbazdır: ad, yazar, açıklama, PLC ailesi, donanım kataloğundan CPU, özet. **Cihazı değiştir** donanım kataloğunu açar: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 ve S7-400 CPU'ları giriş/çıkışları, bellekleri, arayüzleri, sinyal modülleri, HSC/PTO ve F/T çeşitleriyle (veri sayfalarındaki tipik değerler). Simülatör seçilen CPU'nun giriş/çıkışlarını alır (dahili G/Ç'si olmayan CPU'larda 32 DI / 32 DQ / 4 AI / 2 AQ simüle sinyal modülü).
-
-**Proje görünümü** adım adım yeniden kuruluyor. Şimdilik ana program **Main [OB1]** ladder (LAD) ile ve yalnızca **kontak ve bobinlerle** yazılır:
-
-| Alan | Ne işe yarar |
-|---|---|
-| **Menü çubuğu** | Proje (aç, kaydet, portal görünümü), Düzenle (geri al/yinele), Çevrimiçi (yükle, RUN, STOP), Seçenekler (dil); sağda **⬇ Cihaza yükle** |
-| **Proje ağacı** (sol) | Proje, CPU ve Main [OB1] |
-| **Editör** (orta) | Main'in network'leri |
-| **Komutlar** (sağ) | Normalde açık / normalde kapalı kontak, NOT, pozitif / negatif kenar (P / N), çıkış bobini, set bobini (S), reset bobini (R) |
-| **Test** (sağ) | Yükleme, RUN / STOP, CPU'nun durumu |
-| **Bilgi** (alt) | Programdaki hatalar ve mesajlar |
-
-### 🚀 Başlarken
-
-[Node.js](https://nodejs.org/) 20+ ve simülatörü derlemek için [Rust](https://rustup.rs/) 1.88+ gerekir.
-
-```bash
-npm install
-
-# Bir kere: PLCloudSim simülatörünü tarayıcı için derle.
-# ../plcloudsim varsa onu kullanır, yoksa klonlar.
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130
-npm run sim
-
-# PLCloud'u http://localhost:5173 adresinde başlat
-npm run dev
-```
-
-Komut listesinden bir kontağı ya da bobini network'e **sürükleyin**: kesikli bir kare nereye konacağını gösterir. Bir elemanın soluna ya da sağına bırakmak onu seri bağlar, **bir elemanın altına bırakmak paralel kol yapar** (VEYA; bir bobinin altına: ikinci çıkış). Kontaklar her zaman bobinlerden önce gelir. Adresi elemanın üstüne yazın (`I0.0`, `Q0.0`, `M0.0`, `SM0.5`). Network'teki elemanlar da aynı şekilde sürüklenir; birine tıklayıp **Delete** ile silin. Bir komuta çift tıklamak onu seçili elemanın sağına ekler. Ayrıntılar [docs/ladder.md](docs/ladder.md) dosyasında.
-
-**Hazır projeler** altında kontak ve bobinlerle 10 örnek program vardır: motor başlat/durdur (mühürleme), set/reset ile motor, ileri-geri motor, çift el kumandası, tank doldurma, garaj kapısı, konveyör, onaylı alarm, tek butonla lamba ve yarışma butonu.
-
-**⬇ Cihaza yükle**'ye basın: program denetlenir, PLCloud **PLCloudSim** penceresini açar (tarayıcı sorarsa açılır pencerelere izin verin), programı ona yükler ve **RUN**'a geçilsin mi diye sorar. Ardından PLCloudSim'de giriş anahtarlarını açıp kapatın ve çıkış LED'lerini izleyin.
-
-Projeler tek bir `.plc200.json` dosyası olarak kaydedilir.
-
-Geliştirme sırasında PLCloud, PLCloudSim uygulamasını `http://localhost:5174/` adresinden açar (`plcloudsim/app` içinde `npm run dev`).
-
-Diğer komutlar: `npm test` (birim testleri), `npm run typecheck`, `npm run build` (`dist/` içinde statik site).
-
-#### 🖥️ Masaüstü uygulaması
-
-Masaüstü uygulamasında simülatör yerleşiktir (tarayıcı ya da ayrı bir süreç gerekmez); `.plc200.json` projelerini işletim sisteminin pencereleriyle açar ve kaydeder. Rust 1.92+ ve Linux'ta `libwebkit2gtk-4.1-dev librsvg2-dev libappindicator3-dev patchelf` gerekir ([Tauri ön koşulları](https://v2.tauri.app/start/prerequisites/)).
-
-```bash
-npm run sim            # bir kere, yukarıdaki gibi
-npm run tauri dev      # anlık yenilemeyle çalıştır
-npm run tauri build    # kurulum dosyaları src-tauri/target/release/bundle/ içinde
-```
-
-`release` dalına gönderim yapıldığında GitHub Actions Windows, macOS ve Linux kurulum dosyalarını derler ve `src-tauri/tauri.conf.json` içindeki sürüm adıyla yayımlar (bir `v*` etiketi aynısını taslak sürüm olarak yapar). Henüz kod imzalı olmadıkları için Windows ve macOS ilk açılışta uyarı verir.
-
-Kodu yazarken denetleyen derleyici ile simülatörde çalıştıran derleyici aynı Rust kodudur; editör ve PLC her zaman aynı fikirdedir. Ladder programı PLCloud içinde Structured Text'e çevrilir ve PLCloudSim derleyicisi (Rust; tarayıcıda WebAssembly) tarafından derlenir; böylece editör ve simülatör her zaman aynı fikirdedir.
-
-### 🤝 Katkıda Bulunma
-
-Katkılarınızı, fikirlerinizi ve geri bildirimlerinizi bekliyoruz! Bir [issue](../../issues) açabilir veya pull request gönderebilirsiniz.
-
-### 📜 Lisans
-
-PLCloud, [GNU Affero Genel Kamu Lisansı v3.0](LICENSE) ile lisanslanmıştır.
-PLCloud'u değiştirip ağ üzerinden kullanıcılara sunarsanız, değiştirdiğiniz kaynak kodu da aynı lisansla paylaşmanız gerekir.
+- [x] 🧭 Portal, yeni proje sihirbazı ve örnek projeler
+- [x] 🗂️ Donanım kataloğu
+- [x] 🪜 Ladder: sürükle-bırak kontak ve bobinler, seri ve paralel kollar
+- [x] 🧪 PLCloudSim penceresi: yükleme, RUN/STOP, girişler ve çıkışlar
+- [x] 🖥️ Masaüstü uygulaması (beta)
+- [ ] ⏱️ Zamanlayıcılar (TON, TOF, TP)
+- [ ] 🔢 Sayıcılar (CTU, CTD, CTUD)
+- [ ] 💡 Editörde canlı akış gösterimi
+- [ ] 🏷️ Sembol tablosu: adreslere isim verme
+- [ ] ➗ Karşılaştırma, taşıma ve matematik kutuları
+- [ ] 📊 Durum tablosu: değerleri izleme ve zorlama
+- [ ] 🧩 FBD ve Structured Text editörleri
+- [ ] 🔌 Gerçek PLC'lere bağlantı
 
 ---
 
 <div align="center">
 
-### ™️ Trademark Notice / Marka Bildirimi
+<sub>SIMATIC, STEP 7 and S7-200 are registered trademarks of Siemens AG. PLCloud is an independent Renstek product and is not affiliated with, endorsed by, or sponsored by Siemens AG.</sub>
 
-<sub>SIMATIC, STEP 7-Micro/WIN and S7-200 are registered trademarks of Siemens AG. PLCloud is an independent project and is not affiliated with, endorsed by, or sponsored by Siemens AG. All other trademarks are the property of their respective owners.</sub>
+<sub>SIMATIC, STEP 7 ve S7-200, Siemens AG'nin tescilli markalarıdır. PLCloud bağımsız bir Renstek ürünüdür; Siemens AG ile bağlantılı değildir ve Siemens AG tarafından onaylanmamıştır.</sub>
 
-<sub>SIMATIC, STEP 7-Micro/WIN ve S7-200, Siemens AG'nin tescilli markalarıdır. PLCloud bağımsız bir projedir; Siemens AG ile bağlantılı değildir, Siemens AG tarafından onaylanmamış veya desteklenmemektedir. Diğer tüm markalar ilgili sahiplerine aittir.</sub>
-
-<br>
-
-**#PLC #IndustrialAutomation #IEC61131 #StructuredText #LadderLogic #SCADA #IIoT #Industry40 #OpenSource #WebIDE**
-
-Made with ❤️ for automation engineers · Otomasyon mühendisleri için ❤️ ile yapıldı
+**© Renstek**
 
 </div>
