@@ -4,6 +4,8 @@
 
 # Renstek PLCloud
 
+<a href="https://tunagirit.github.io/plcloud/"><img src="public/open-web.svg" width="440" alt="Open in your browser" /></a>
+
 ### Web-based PLC engineering — write a ladder program in the browser and test it on a virtual PLC.
 
 [![Status](https://img.shields.io/badge/status-beta-orange.svg)](#%EF%B8%8F-roadmap)
