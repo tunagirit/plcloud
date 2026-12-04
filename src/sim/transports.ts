@@ -138,7 +138,7 @@ export class PopupBlockedError extends Error {
  * reloading it. Call it from a click handler, or the browser blocks the window.
  */
 export function openSimWindow(url = PLCLOUDSIM_URL): Window {
-  const features = "popup,width=540,height=780";
+  const features = "popup,width=1100,height=760";
   // An empty URL returns a window of that name that is already open, as it is.
   const win = window.open("", SIM_WINDOW, features);
   if (!win) throw new PopupBlockedError();
