@@ -51,6 +51,17 @@ export interface LadEditorProps {
   onRedo(): void;
   /** Monitoring: values of the operands from the PLC; the power flow is shown. */
   monitor?: Lookup;
+  /** Writes a bit to the PLC (right-click → Modify); absent while offline. */
+  onModify?(operand: string, value: boolean): void;
+  /** The PLC's value of an operand, while online. */
+  valueOf?: Lookup;
+}
+
+/** The right-click menu of an element. */
+interface MenuState {
+  x: number;
+  y: number;
+  operand: string;
 }
 
 interface Selection {
@@ -64,6 +75,24 @@ export function LadEditor(p: LadEditorProps) {
   const [focus, setFocus] = useState<string | null>(null);
   const handled = useRef(0);
   const root = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+
+  // The menu closes on any click elsewhere, Escape or scrolling.
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const key = (e: globalThis.KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", key);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("blur", close);
+    };
+  }, [menu]);
 
   const setNetwork = (index: number, network: Network, merge?: string) =>
     p.onChange({ ...program, networks: program.networks.map((n, i) => (i === index ? network : n)) }, merge);
@@ -135,6 +164,15 @@ export function LadEditor(p: LadEditorProps) {
     const typing = (e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "TEXTAREA";
     if (typing) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (mod && (e.key === "F2" || e.key === "F3")) {
+      // Modify to 1 / 0, as in the right-click menu.
+      e.preventDefault();
+      const network = program.networks[sel.net];
+      const found = sel.id && network ? locate(network, sel.id) : null;
+      const el = found ? found.element : null;
+      if (el && (el.kind === "contact" || el.kind === "coil") && el.operand.trim()) p.onModify?.(el.operand.trim(), e.key === "F2");
+      return;
+    }
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       deleteSelected();
@@ -180,12 +218,14 @@ export function LadEditor(p: LadEditorProps) {
             onDelete={() => deleteNetwork(i)}
             canDelete={program.networks.length > 1 || network.elements.length > 0}
             monitor={p.monitor}
+            onMenu={(m) => setMenu(m)}
           />
         ))}
         <button className="lad-add-network" onClick={() => addNetwork()}>
           ＋ {t.lad.addNetwork}
         </button>
       </div>
+      {menu && <ModifyMenu t={t} menu={menu} value={p.valueOf?.(menu.operand)} onModify={p.onModify} onClose={() => setMenu(null)} />}
     </div>
   );
 }
@@ -206,6 +246,7 @@ interface NetworkViewProps {
   onDelete(): void;
   canDelete: boolean;
   monitor?: Lookup;
+  onMenu(menu: MenuState): void;
 }
 
 /** A drop target with where its square is drawn. */
@@ -358,6 +399,10 @@ function NetworkView(p: NetworkViewProps) {
             autoFocus={p.focus === e.element.id}
             problem={p.problems.get(e.element.id)}
             onSelect={() => p.onSelect(e.element.id)}
+            onMenu={(x, y) => {
+              const el = e.element as Extract<Element, { kind: "contact" | "coil" }>;
+              if (el.operand.trim()) p.onMenu({ x, y, operand: el.operand.trim() });
+            }}
             onDragStart={(ev) => {
               p.onDragElement(e.element);
               ev.dataTransfer.effectAllowed = "move";
@@ -402,6 +447,7 @@ function ElementView(p: {
   autoFocus: boolean;
   problem?: string[];
   onSelect(): void;
+  onMenu(x: number, y: number): void;
   onDragStart(e: DragEvent): void;
   onOperand(operand: string): void;
 }) {
@@ -416,6 +462,12 @@ function ElementView(p: {
       onClick={(ev) => {
         ev.stopPropagation();
         p.onSelect();
+      }}
+      onContextMenu={(ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        p.onSelect();
+        p.onMenu(ev.clientX, ev.clientY);
       }}
     >
       {!free && (
@@ -442,6 +494,42 @@ function ElementView(p: {
       >
         {/* The symbol itself is drawn in the network's SVG, with the wires. */}
       </div>
+    </div>
+  );
+}
+
+function ModifyMenu(p: { t: TiaStrings; menu: MenuState; value?: boolean; onModify?(operand: string, value: boolean): void; onClose(): void }) {
+  const { t, menu } = p;
+  const write = (value: boolean) => {
+    p.onModify?.(menu.operand, value);
+    p.onClose();
+  };
+  // Keep the menu on the screen.
+  const x = Math.min(menu.x, window.innerWidth - 230);
+  const y = Math.min(menu.y, window.innerHeight - 150);
+  const off = !p.onModify;
+  return (
+    <div className="lad-menu" role="menu" style={{ left: x, top: y }} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="lad-menu-head">
+        {t.lad.modify}: <b className="mono">{menu.operand}</b>
+        {p.value !== undefined && (
+          <span className={`lad-menu-value${p.value ? " on" : ""}`} title={t.lad.currentValue}>
+            {p.value ? "1" : "0"}
+          </span>
+        )}
+      </div>
+      <button role="menuitem" disabled={off} onClick={() => write(true)}>
+        {t.lad.modifyTo1}
+        <kbd>Ctrl+F2</kbd>
+      </button>
+      <button role="menuitem" disabled={off} onClick={() => write(false)}>
+        {t.lad.modifyTo0}
+        <kbd>Ctrl+F3</kbd>
+      </button>
+      <button role="menuitem" disabled={off || p.value === undefined} onClick={() => write(!p.value)}>
+        {t.lad.modifyToggle}
+      </button>
+      {off && <p className="lad-menu-note">{t.lad.modifyOffline}</p>}
     </div>
   );
 }

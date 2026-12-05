@@ -3784,3 +3784,66 @@ button.primary:hover:not(:disabled) {
   background: var(--pv-head);
   color: #fff;
 }
+
+/* Right-click menu of a LAD element: modify the value. */
+.lad-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 220px;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid #9aa6b5;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  font-size: 13px;
+}
+.lad-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 6px;
+  border-bottom: 1px solid #e1e6ec;
+  color: #4a5568;
+}
+.lad-menu-value {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 0 5px;
+  text-align: center;
+  font: 700 12px Consolas, monospace;
+  border-radius: 3px;
+  background: #e3e7ec;
+  color: #4a5568;
+}
+.lad-menu-value.on {
+  background: #1a73e8;
+  color: #fff;
+}
+.lad .lad-menu button,
+.lad-menu button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 5px 12px;
+  border: none;
+  box-shadow: none;
+  background: none;
+  text-align: left;
+}
+.lad-menu button:hover:not(:disabled) {
+  background: #1a73e8;
+  color: #fff;
+}
+.lad-menu kbd {
+  font: 11px inherit;
+  color: #8a959d;
+}
+.lad-menu button:hover:not(:disabled) kbd {
+  color: #dbe8fb;
+}
+.lad-menu-note {
+  margin: 4px 10px 2px;
+  max-width: 220px;
+  font-size: 11px;
+  color: #a0522d;
+}

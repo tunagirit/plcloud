@@ -342,6 +342,18 @@ export function App() {
   const running = connected && plcState === "RUN";
   const monitorOn = monitoring && connection === "connected" && loaded;
   const shown = useMemo(() => (connected && loaded ? displayValues(compiled, project, values) : {}), [connected, loaded, compiled, project, values]);
+  /** Right-click → Modify in the editor: writes a bit to the PLC. */
+  const modify = (operand: string, value: boolean) => {
+    const name = writableName(compiled, operand);
+    if (!name) {
+      addLog(`${operand}: ${t.lad.modifyOffline}`, "error");
+      return;
+    }
+    void run(async (plc) => {
+      await plc.write({ [name]: { type: "BOOL", value } });
+      addLog(`${operand} = ${value ? 1 : 0}`);
+    });
+  };
   const lookup = useCallback(
     (operand: string) => {
       const key = operand.trim();
@@ -733,6 +745,8 @@ export function App() {
                 onUndo={() => ps.undo(block.id)}
                 onRedo={() => ps.redo(block.id)}
                 monitor={monitorOn ? lookup : undefined}
+                valueOf={connected && loaded ? lookup : undefined}
+                onModify={connected && loaded ? modify : undefined}
               />
             )}
             {active === "device" && (
