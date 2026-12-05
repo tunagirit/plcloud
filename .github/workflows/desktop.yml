@@ -87,23 +87,23 @@ jobs:
           releaseName: PLCloud ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }} (beta)
           releaseCommitish: ${{ github.sha }}
           releaseBody: |
-            ⚠️ **Beta — the first public version of PLCloud, a Renstek product.**
+            ⚠️ **Beta — PLCloud by Renstek.**
 
-            - 🧭 Portal: existing projects, a step-by-step new-project wizard and 10 example projects
-            - 🗂️ Hardware catalog: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs
-            - 🪜 Ladder editor: NO, NC, NOT, P, N contacts; output, set and reset coils; drag and drop in series (left/right) or as a parallel branch (below)
-            - 🧪 PLCloudSim: the virtual PLC with RUN/STOP, input switches and output LEDs
+            New in this version:
+            - 🏗️ Portal and project view in the style of an engineering portal: project tree, details view, inspector (properties, info, diagnostics) and task pane
+            - 👓 Monitoring on/off: the power flow of the ladder diagram in blue, live from the virtual PLC
+            - ✏️ Right-click a contact or coil to modify its value to 1 or 0 (Ctrl+F2 / Ctrl+F3)
+            - 🔍 Search in the project; the project tree can be shown or hidden
+            - 🪜 Clean wires and joins in the ladder editor; new logo and icons
 
-            Timers, counters and more instructions come step by step in the next versions.
+            ⚠️ **Beta — Renstek ürünü PLCloud.**
 
-            ⚠️ **Beta — Renstek ürünü PLCloud'un ilk sürümü.**
-
-            - 🧭 Portal: mevcut projeler, adım adım yeni proje sihirbazı ve 10 örnek proje
-            - 🗂️ Donanım kataloğu: S7-200, S7-1200, S7-1500, ET 200SP, S7-300 ve S7-400 CPU'ları
-            - 🪜 Ladder editörü: NO, NC, NOT, P, N kontaklar; çıkış, set ve reset bobinleri; sürükle-bırak ile seri (sağa/sola) veya paralel kol (altına)
-            - 🧪 PLCloudSim: RUN/STOP, giriş anahtarları ve çıkış LED'leri olan sanal PLC
-
-            Zamanlayıcılar, sayıcılar ve diğer komutlar sonraki sürümlerde adım adım gelecek.
+            Bu sürümde yeni:
+            - 🏗️ Mühendislik portalı tarzında portal ve proje görünümü: proje ağacı, ayrıntı görünümü, denetçi (özellikler, bilgi, tanılama) ve görevler paneli
+            - 👓 Gözlemlemeyi aç/kapat: ladder diyagramındaki akım, sanal PLC'den canlı olarak mavi gösterilir
+            - ✏️ Kontak veya bobine sağ tıklayıp değerini 1 ya da 0 yapma (Ctrl+F2 / Ctrl+F3)
+            - 🔍 Projede arama; proje ağacı gizlenip gösterilebilir
+            - 🪜 Ladder editöründe düzgün hatlar ve birleşimler; yeni logo ve ikonlar
 
             🖥️ Windows: `…_x64-setup.exe` / `.msi` · macOS: `.dmg` · Linux: `.AppImage`, `.deb`, `.rpm`. The installers are not code-signed yet / Kurulum dosyaları henüz imzalı değil (Windows: *More info → Run anyway* / *Ek bilgi → Yine de çalıştır*; macOS: right-click → *Open* / sağ tık → *Aç*).
           releaseDraft: ${{ github.ref_type == 'tag' }}
