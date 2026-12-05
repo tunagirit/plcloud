@@ -90,20 +90,16 @@ jobs:
             ⚠️ **Beta — PLCloud by Renstek.**
 
             New in this version:
-            - 🏗️ Portal and project view in the style of an engineering portal: project tree, details view, inspector (properties, info, diagnostics) and task pane
-            - 👓 Monitoring on/off: the power flow of the ladder diagram in blue, live from the virtual PLC
-            - ✏️ Right-click a contact or coil to modify its value to 1 or 0 (Ctrl+F2 / Ctrl+F3)
-            - 🔍 Search in the project; the project tree can be shown or hidden
-            - 🪜 Clean wires and joins in the ladder editor; new logo and icons
+            - 🎨 Flat, modern menu bar, menus and toolbar in the project view
+
+            Also included (since v0.0.2): project view with project tree, inspector and task pane; monitoring of the ladder power flow; modifying values with a right-click (Ctrl+F2 / Ctrl+F3).
 
             ⚠️ **Beta — Renstek ürünü PLCloud.**
 
             Bu sürümde yeni:
-            - 🏗️ Mühendislik portalı tarzında portal ve proje görünümü: proje ağacı, ayrıntı görünümü, denetçi (özellikler, bilgi, tanılama) ve görevler paneli
-            - 👓 Gözlemlemeyi aç/kapat: ladder diyagramındaki akım, sanal PLC'den canlı olarak mavi gösterilir
-            - ✏️ Kontak veya bobine sağ tıklayıp değerini 1 ya da 0 yapma (Ctrl+F2 / Ctrl+F3)
-            - 🔍 Projede arama; proje ağacı gizlenip gösterilebilir
-            - 🪜 Ladder editöründe düzgün hatlar ve birleşimler; yeni logo ve ikonlar
+            - 🎨 Proje görünümünde düz, modern menü çubuğu, menüler ve araç çubuğu
+
+            Ayrıca (v0.0.2'den beri): proje ağacı, denetçi ve görevler panelli proje görünümü; ladder akımını gözlemleme; sağ tıkla değer değiştirme (Ctrl+F2 / Ctrl+F3).
 
             🖥️ Windows: `…_x64-setup.exe` / `.msi` · macOS: `.dmg` · Linux: `.AppImage`, `.deb`, `.rpm`. The installers are not code-signed yet / Kurulum dosyaları henüz imzalı değil (Windows: *More info → Run anyway* / *Ek bilgi → Yine de çalıştır*; macOS: right-click → *Open* / sağ tık → *Aç*).
           releaseDraft: ${{ github.ref_type == 'tag' }}
