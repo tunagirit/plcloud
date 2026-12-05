@@ -2836,7 +2836,8 @@ button.primary:hover:not(:disabled) {
 }
 .lad-wire {
   stroke: #1b252d;
-  stroke-width: 1.5;
+  stroke-width: 2;
+  stroke-linecap: square;
 }
 .lad-sym {
   stroke: #1b252d;
@@ -2869,14 +2870,13 @@ button.primary:hover:not(:disabled) {
 }
 .lad-el {
   position: absolute;
-  border: 1px solid transparent;
   border-radius: 2px;
 }
 .lad-el:hover {
   background: rgba(0, 125, 138, 0.05);
 }
 .lad-el.selected {
-  border-color: var(--tia-accent);
+  outline: 1px solid var(--tia-accent);
   background: rgba(0, 125, 138, 0.08);
 }
 .lad-operand {

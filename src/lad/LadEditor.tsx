@@ -325,9 +325,16 @@ function NetworkView(p: NetworkViewProps) {
       >
         <svg className="lad-wires" width={width} height={height} aria-hidden>
           <line className="lad-rail" x1={10} y1={0} x2={10} y2={height - ROW + 10} />
-          {layout.wires.map((w, i) => (
-            <line key={i} className="lad-wire" x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} />
-          ))}
+          {/* All wires as one path so the joins meet without seams. */}
+          <path className="lad-wire" d={layout.wires.map((w) => `M${w.x1} ${w.y1}L${w.x2} ${w.y2}`).join("")} fill="none" />
+          {leaves.map((e) => {
+            const el = e.element as Extract<Element, { kind: "contact" | "coil" }>;
+            return (
+              <g key={el.id} transform={`translate(${e.x} ${e.y})`}>
+                <Symbol kind={el.type} coil={el.kind === "coil"} />
+              </g>
+            );
+          })}
           {empty && <text className="lad-empty-text" x={70} y={WIRE_Y - 16}>{t.lad.dropHere}</text>}
           {spot && <SpotMark spot={spot} />}
         </svg>
@@ -416,13 +423,12 @@ function ElementView(p: {
       )}
       <div
         className="lad-symbol"
+        style={{ width: CONTACT_W, height: ROW - 20 }}
         draggable
         onDragStart={p.onDragStart}
         onDragEnd={endDrag}
       >
-        <svg width={CONTACT_W} height={ROW - 20} viewBox={`0 20 ${CONTACT_W} ${ROW - 20}`} aria-hidden>
-          <Symbol kind={e.kind === "coil" ? e.type : e.type} coil={e.kind === "coil"} />
-        </svg>
+        {/* The symbol itself is drawn in the network's SVG, with the wires. */}
       </div>
     </div>
   );
