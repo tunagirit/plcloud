@@ -3847,3 +3847,131 @@ button.primary:hover:not(:disabled) {
   font-size: 11px;
   color: #a0522d;
 }
+
+/* Project view: flat menu bar and toolbar, as in current engineering portals. */
+.pv .menubar {
+  min-height: 30px;
+  background: linear-gradient(180deg, #f7f8fa, #e9ecf1);
+  box-shadow: none;
+  border-bottom: 1px solid #c5cbd5;
+  font-size: 13px;
+}
+.pv .menus {
+  gap: 1px;
+  margin-right: 0;
+}
+.pv .menu-title {
+  padding: 4px 10px !important;
+  border: 1px solid transparent !important;
+  border-radius: 2px;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #1b1f27;
+  font: inherit;
+}
+.pv .menu-title:hover,
+.pv .menu-title.open {
+  border-color: #9cc3ea !important;
+  background: #dcebfa !important;
+}
+.pv .menu-title.open {
+  border-bottom-color: transparent !important;
+  background: #fff !important;
+  border-color: #aab3c0 !important;
+  border-bottom-color: #fff !important;
+  position: relative;
+  z-index: 2;
+}
+.pv .menu-popup {
+  min-width: 260px;
+  margin: -1px 0 0;
+  padding: 3px 0;
+  border: 1px solid #aab3c0;
+  border-radius: 0;
+  background:
+    linear-gradient(90deg, #f1f3f6 0, #f1f3f6 30px, #dfe3e9 30px, #dfe3e9 31px, #fff 31px);
+  box-shadow: 0 6px 16px rgba(30, 40, 60, 0.18);
+  font-size: 13px;
+}
+.pv .menu-popup button {
+  gap: 10px;
+  margin: 0 3px;
+  width: calc(100% - 6px);
+  padding: 5px 10px 5px 4px;
+  border: 1px solid transparent !important;
+  border-radius: 2px;
+  background: transparent;
+  color: #1b1f27;
+  font: inherit;
+}
+.pv .menu-popup button:hover:not(:disabled),
+.pv .menu-popup button:focus-visible {
+  border-color: #9cc3ea !important;
+  background: #dcebfa;
+  color: #1b1f27;
+  outline: none;
+}
+.pv .menu-popup button:disabled {
+  color: #9aa2ae;
+  text-shadow: none;
+}
+.pv .menu-check {
+  width: 18px;
+  color: #1a73e8;
+}
+.pv .menu-popup .menu-shortcut,
+.pv .menu-popup button:hover:not(:disabled) .menu-shortcut {
+  color: #6b7482;
+  font-size: 12px;
+}
+.pv .menu-sep {
+  height: 0;
+  margin: 3px 4px 3px 36px;
+  border: none;
+  border-top: 1px solid #dfe3e9;
+  background: none;
+}
+.pv-toolbar {
+  min-height: 32px;
+  background: #f7f8fa;
+  border-bottom: 1px solid #c5cbd5;
+}
+.pv-toolbar button {
+  min-height: 24px;
+  padding: 2px 5px;
+  box-shadow: none;
+}
+.pv-toolbar button:hover:not(:disabled) {
+  border-color: #9cc3ea;
+  background: #dcebfa;
+}
+.pv-toolbar button:active:not(:disabled) {
+  border-color: #7aa9da;
+  background: #c4dcf5;
+  box-shadow: none;
+}
+.pv-toolbar button:disabled {
+  text-shadow: none;
+  color: #1b1f27;
+}
+.pv-tool-group {
+  border-right-color: #d3d8e0;
+}
+.pv-search {
+  height: 22px;
+  border: 1px solid #b9c1cc;
+  border-radius: 2px;
+  box-shadow: none;
+}
+.pv-search:focus {
+  outline: none;
+  border-color: #1a73e8;
+}
+.pv .menu-title:focus-visible {
+  outline: none;
+  border-color: #9cc3ea !important;
+  background: #dcebfa !important;
+}
+.pv .menu-title:focus:not(:focus-visible) {
+  outline: none;
+}
