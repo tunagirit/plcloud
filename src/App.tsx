@@ -30,7 +30,7 @@ import type { Element } from "./ladder/model";
 import { type ProjectProblem, compileProject, displayValues, graphicalProblems, mapProjectDiagnostics, writableName } from "./project/compile";
 import { PROJECT_EXAMPLES } from "./project/examples";
 import { PROJECT_EXTENSION, type Project, createBlock, cpu as cpuOfProject, newProject, parseProject, serializeProject } from "./project/model";
-import { channels, hiddenName, parseAddress } from "./project/s7200";
+import { channels, hiddenName, normalizeAddress, parseAddress } from "./project/s7200";
 import { useProject } from "./project/useProject";
 import { Simulator } from "./project/Simulator";
 import { LadEditor, type Instruction } from "./lad/LadEditor";
@@ -131,6 +131,8 @@ export function App() {
   const [active, setActive] = useState<EditorId | null>(null);
   const [inspector, setInspector] = useState<InspectorTab>("properties");
   const [blocksOpen, setBlocksOpen] = useState(true);
+  const [treeOpen, setTreeOpen] = useState(true);
+  const [monitoring, setMonitoring] = useState(false);
   const [search, setSearch] = useState("");
   const [layout, setLayout] = useState<Layout>(initialLayout);
   const [insert, setInsert] = useState<{ item: Instruction; seq: number }>();
@@ -338,7 +340,16 @@ export function App() {
   }
   const connected = connection === "connected";
   const running = connected && plcState === "RUN";
+  const monitorOn = monitoring && connection === "connected" && loaded;
   const shown = useMemo(() => (connected && loaded ? displayValues(compiled, project, values) : {}), [connected, loaded, compiled, project, values]);
+  const lookup = useCallback(
+    (operand: string) => {
+      const key = operand.trim();
+      const v = shown[key] ?? shown[normalizeAddress(key) ?? ""];
+      return v ? v.value === true : undefined;
+    },
+    [shown],
+  );
 
   // ─── Files ──────────────────────────────────────────────────────────────
 
@@ -536,7 +547,7 @@ export function App() {
     );
 
   const panelShown = target === "app" && showSim;
-  const columns = `22px ${layout.tree}px 5px minmax(0, 1fr) ${panelShown ? "auto " : ""}5px ${layout.cards}px 26px`;
+  const columns = `22px ${treeOpen ? `${layout.tree}px 5px ` : ""}minmax(0, 1fr) ${panelShown ? "auto " : ""}5px ${layout.cards}px 26px`;
   const lastLog = log[log.length - 1];
   const editorName = (id: EditorId) => (id === "main" ? "Main [OB1]" : `PLC_1 [${theCpu.name}]`);
 
@@ -558,6 +569,20 @@ export function App() {
     [
       { icon: ToolIcon.run, title: t.startCpu, disabled: !connected || !loaded || running, action: () => void start() },
       { icon: ToolIcon.stop, title: t.stopCpu, disabled: !running, action: () => void stop() },
+    ],
+    [
+      {
+        icon: ToolIcon.monitor,
+        title: t.monitorOnOff,
+        className: monitorOn ? "pressed" : undefined,
+        action: () => {
+          if (!monitoring && !(connected && loaded)) addLog(t.monitorNeedsPlc, "error");
+          else {
+            setMonitoring(!monitoring);
+            if (!monitoring) openEditor("main");
+          }
+        },
+      },
     ],
   ];
 
@@ -648,30 +673,32 @@ export function App() {
         }}
       />
       <main className="pv-main" style={{ gridTemplateColumns: columns }}>
-        <button className="pv-start-strip" onClick={() => setPortal(true)} title={t.portalView}>
+        <button className={`pv-start-strip${treeOpen ? " open" : ""}`} onClick={() => setTreeOpen((o) => !o)} title={t.toggleTree} aria-expanded={treeOpen}>
           <span>{t.portalStart}</span>
         </button>
 
-        <div className="pv-left" style={{ gridTemplateRows: `auto auto minmax(0, 1fr) auto 180px` }}>
-          <PaneTitle title={t.projectTree} />
-          <div className="pv-tabs">
-            <span className="active">{t.devices}</span>
+        {treeOpen && (
+          <div className="pv-left" style={{ gridTemplateRows: `auto auto minmax(0, 1fr) auto 180px` }}>
+            <PaneTitle title={t.projectTree} />
+            <div className="pv-tabs">
+              <span className="active">{t.devices}</span>
+            </div>
+            <ProjectTree
+              t={t}
+              projectName={project.name}
+              cpuName={theCpu.name}
+              problems={problemCount}
+              selected={selected}
+              onSelect={setSelected}
+              onOpen={openItem}
+              blocksOpen={blocksOpen}
+              onToggleBlocks={() => setBlocksOpen((o) => !o)}
+            />
+            <div className="pv-subtitle">▾ {t.detailsView}</div>
+            <DetailsView t={t} item={selected} cpu={theCpu} networks={block.language === "ladder" ? block.program.networks : []} />
           </div>
-          <ProjectTree
-            t={t}
-            projectName={project.name}
-            cpuName={theCpu.name}
-            problems={problemCount}
-            selected={selected}
-            onSelect={setSelected}
-            onOpen={openItem}
-            blocksOpen={blocksOpen}
-            onToggleBlocks={() => setBlocksOpen((o) => !o)}
-          />
-          <div className="pv-subtitle">▾ {t.detailsView}</div>
-          <DetailsView t={t} item={selected} cpu={theCpu} networks={block.language === "ladder" ? block.program.networks : []} />
-        </div>
-        <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("tree", d, done)} />
+        )}
+        {treeOpen && <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("tree", d, done)} />}
 
         <div className="pv-center" style={{ gridTemplateRows: `minmax(0, 1fr) 5px ${layout.bottom}px` }}>
           <div className={`pv-work${active ? "" : " empty"}`}>
@@ -705,6 +732,7 @@ export function App() {
                 insert={insert}
                 onUndo={() => ps.undo(block.id)}
                 onRedo={() => ps.redo(block.id)}
+                monitor={monitorOn ? lookup : undefined}
               />
             )}
             {active === "device" && (

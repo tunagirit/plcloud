@@ -3395,7 +3395,7 @@ button.primary:hover:not(:disabled) {
   font-size: 13px;
   font-weight: 600;
 }
-.pv-start-strip:hover {
+.pv-start-strip:hover:not(:disabled) {
   color: #fff;
   background: var(--pv-head);
 }
@@ -3742,4 +3742,45 @@ button.primary:hover:not(:disabled) {
 }
 .pv button.primary:hover:not(:disabled) {
   background: #e06f10;
+}
+
+/* LAD monitoring: power flow in blue, no power dashed. */
+.lad-sym-fill {
+  fill: none;
+  stroke: none;
+}
+.lad.monitoring .lad-wire {
+  stroke: #8f9aa6;
+  stroke-dasharray: 5 4;
+}
+.lad.monitoring .lad-wire.on,
+.lad.monitoring .mon.in-on .stub-in,
+.lad.monitoring .mon.out-on .stub-out {
+  stroke: #1a73e8;
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+.lad.monitoring .lad-sym {
+  stroke: #8f9aa6;
+}
+.lad.monitoring .mon.active .lad-sym {
+  stroke: #1a73e8;
+}
+.lad.monitoring .mon.active .lad-sym-fill {
+  fill: rgba(26, 115, 232, 0.28);
+}
+.lad.monitoring .mon.active .lad-sym-text {
+  fill: #1a73e8;
+}
+.lad.monitoring .lad-network {
+  background: #f4f8fe;
+}
+.pv-toolbar button.pressed {
+  background: #d6e6fb;
+  border-color: #1a73e8;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+.pv-start-strip.open {
+  background: var(--pv-head);
+  color: #fff;
 }

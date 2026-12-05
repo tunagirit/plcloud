@@ -10,6 +10,7 @@ import type { TiaStrings } from "../i18n/tia";
 import { locate, update } from "../ladder/edit";
 import { CONTACT_W, GAP, type PlacedElement, ROW, WIRE_Y, layoutRung } from "../ladder/layout";
 import { type Element, type LadderProgram, type Network, newId, newNetwork } from "../ladder/model";
+import { type Lookup, powerFlow, wirePowered } from "../ladder/power";
 import { type Target, canPlace, defaultTarget, place, removeElement } from "./place";
 
 export type ContactKind = "no" | "nc" | "not" | "pos" | "neg";
@@ -48,6 +49,8 @@ export interface LadEditorProps {
   insert?: { item: Instruction; seq: number };
   onUndo(): void;
   onRedo(): void;
+  /** Monitoring: values of the operands from the PLC; the power flow is shown. */
+  monitor?: Lookup;
 }
 
 interface Selection {
@@ -147,7 +150,7 @@ export function LadEditor(p: LadEditorProps) {
   }
 
   return (
-    <div className="lad" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div className={`lad${p.monitor ? " monitoring" : ""}`} ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="lad-toolbar">
         <button onClick={() => addNetwork(sel.net + 1)} title={t.lad.addNetwork}>
           <span aria-hidden>＋</span> {t.lad.addNetwork}
@@ -176,6 +179,7 @@ export function LadEditor(p: LadEditorProps) {
             }}
             onDelete={() => deleteNetwork(i)}
             canDelete={program.networks.length > 1 || network.elements.length > 0}
+            monitor={p.monitor}
           />
         ))}
         <button className="lad-add-network" onClick={() => addNetwork()}>
@@ -201,6 +205,7 @@ interface NetworkViewProps {
   onDragElement(element: Element): void;
   onDelete(): void;
   canDelete: boolean;
+  monitor?: Lookup;
 }
 
 /** A drop target with where its square is drawn. */
@@ -222,6 +227,9 @@ function NetworkView(p: NetworkViewProps) {
   const leaves = layout.elements.filter((e) => e.element.kind !== "parallel");
   const empty = network.elements.length === 0;
   const problem = p.problems.get(`net:${index}`);
+  const flow = useMemo(() => (p.monitor ? powerFlow(network.elements, p.monitor) : null), [network.elements, p.monitor]);
+  const powered = flow ? layout.wires.filter((w) => wirePowered(flow, w.power)) : [];
+  const path = (list: typeof layout.wires) => list.map((w) => `M${w.x1} ${w.y1}L${w.x2} ${w.y2}`).join("");
 
   /** The drop target under the pointer, if the dragged instruction may go there. */
   function spotAt(x: number, y: number): Spot | null {
@@ -326,11 +334,15 @@ function NetworkView(p: NetworkViewProps) {
         <svg className="lad-wires" width={width} height={height} aria-hidden>
           <line className="lad-rail" x1={10} y1={0} x2={10} y2={height - ROW + 10} />
           {/* All wires as one path so the joins meet without seams. */}
-          <path className="lad-wire" d={layout.wires.map((w) => `M${w.x1} ${w.y1}L${w.x2} ${w.y2}`).join("")} fill="none" />
+          <path className="lad-wire" d={path(flow ? layout.wires.filter((w) => !powered.includes(w)) : layout.wires)} fill="none" />
+          {flow && <path className="lad-wire on" d={path(powered)} fill="none" />}
           {leaves.map((e) => {
             const el = e.element as Extract<Element, { kind: "contact" | "coil" }>;
+            const state = flow
+              ? ` mon${flow.in.get(el.id) ? " in-on" : ""}${flow.out.get(el.id) ? " out-on" : ""}${flow.active.has(el.id) ? " active" : ""}`
+              : "";
             return (
-              <g key={el.id} transform={`translate(${e.x} ${e.y})`}>
+              <g key={el.id} className={`lad-g${state}`} transform={`translate(${e.x} ${e.y})`}>
                 <Symbol kind={el.type} coil={el.kind === "coil"} />
               </g>
             );
@@ -442,8 +454,9 @@ export function Symbol({ kind, coil }: { kind: string; coil: boolean }) {
   if (coil)
     return (
       <>
-        <line className="lad-wire" x1={0} y1={y} x2={c - 12} y2={y} />
-        <line className="lad-wire" x1={c + 12} y1={y} x2={w} y2={y} />
+        <line className="lad-wire stub-in" x1={0} y1={y} x2={c - 12} y2={y} />
+        <line className="lad-wire stub-out" x1={c + 12} y1={y} x2={w} y2={y} />
+        <ellipse className="lad-sym-fill" cx={c} cy={y} rx={12} ry={13} />
         <path className="lad-sym" d={`M ${c - 6} ${y - 14} A 16 16 0 0 0 ${c - 6} ${y + 14}`} fill="none" />
         <path className="lad-sym" d={`M ${c + 6} ${y - 14} A 16 16 0 0 1 ${c + 6} ${y + 14}`} fill="none" />
         {kind !== "out" && (
@@ -456,8 +469,8 @@ export function Symbol({ kind, coil }: { kind: string; coil: boolean }) {
   if (kind === "not")
     return (
       <>
-        <line className="lad-wire" x1={0} y1={y} x2={c - 15} y2={y} />
-        <line className="lad-wire" x1={c + 15} y1={y} x2={w} y2={y} />
+        <line className="lad-wire stub-in" x1={0} y1={y} x2={c - 15} y2={y} />
+        <line className="lad-wire stub-out" x1={c + 15} y1={y} x2={w} y2={y} />
         <line className="lad-sym" x1={c - 15} y1={y - 13} x2={c - 15} y2={y + 13} />
         <line className="lad-sym" x1={c + 15} y1={y - 13} x2={c + 15} y2={y + 13} />
         <text className="lad-sym-text small" x={c} y={y + 4} textAnchor="middle">
@@ -467,8 +480,9 @@ export function Symbol({ kind, coil }: { kind: string; coil: boolean }) {
     );
   return (
     <>
-      <line className="lad-wire" x1={0} y1={y} x2={c - 9} y2={y} />
-      <line className="lad-wire" x1={c + 9} y1={y} x2={w} y2={y} />
+      <line className="lad-wire stub-in" x1={0} y1={y} x2={c - 9} y2={y} />
+      <line className="lad-wire stub-out" x1={c + 9} y1={y} x2={w} y2={y} />
+      <rect className="lad-sym-fill" x={c - 9} y={y - 13} width={18} height={26} />
       <line className="lad-sym" x1={c - 9} y1={y - 13} x2={c - 9} y2={y + 13} />
       <line className="lad-sym" x1={c + 9} y1={y - 13} x2={c + 9} y2={y + 13} />
       {kind === "nc" && <line className="lad-sym" x1={c - 13} y1={y + 12} x2={c + 13} y2={y - 12} />}

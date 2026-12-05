@@ -96,6 +96,14 @@ export const ToolIcon = {
       <path d="M6 5v6l5-3z" fill="#2c8a4b" />
     </>,
   ),
+  monitor: ico(
+    <>
+      <path d="M1 7.5h14" stroke="#3b4a63" strokeWidth={1.2} />
+      <circle cx={4.5} cy={9.5} r={3} fill="#cfe2fb" stroke="#1a73e8" strokeWidth={1.4} />
+      <circle cx={11.5} cy={9.5} r={3} fill="#cfe2fb" stroke="#1a73e8" strokeWidth={1.4} />
+      <path d="M7.5 9.2q.5-.7 1 0" fill="none" stroke="#1a73e8" strokeWidth={1.2} />
+    </>,
+  ),
   stop: ico(
     <>
       <rect x={1.5} y={2.5} width={13} height={11} rx={1} fill="#fdecec" stroke="#c0392b" />
