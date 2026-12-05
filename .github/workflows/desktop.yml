@@ -107,5 +107,5 @@ jobs:
 
             🖥️ Windows: `…_x64-setup.exe` / `.msi` · macOS: `.dmg` · Linux: `.AppImage`, `.deb`, `.rpm`. The installers are not code-signed yet / Kurulum dosyaları henüz imzalı değil (Windows: *More info → Run anyway* / *Ek bilgi → Yine de çalıştır*; macOS: right-click → *Open* / sağ tık → *Aç*).
           releaseDraft: ${{ github.ref_type == 'tag' }}
-          prerelease: true
+          prerelease: false
           args: ${{ matrix.args }}
