@@ -4,7 +4,7 @@ import * as pkg from "../sim/pkg/plcloudsim_wasm.js";
 import { compileProject, readableName } from "./compile";
 import { createBlock, newProject, type Project } from "./model";
 import { newId, type Element } from "../ladder/model";
-import { OPS, type DataType } from "../graphical/s7200ops";
+import { OPS, TIA_OPS, type DataType } from "../graphical/s7200ops";
 import { fbdDef } from "../fbd/model";
 
 beforeAll(async () => {
@@ -22,8 +22,20 @@ const SAMPLE: Record<DataType, [string, string, string]> = {
   REAL: ["VD50", "VD54", "VD58"],
 };
 
-function ladder(elements: Element[][], kind: "main" | "sbr" = "main"): Project {
-  const p = newProject();
+/** Operands for the S7-1200: no V memory there. */
+const SAMPLE_TIA: Record<DataType, string[]> = {
+  BOOL: ["M0.1", "M0.2", "M0.3", "M0.4", "M0.5", "M0.6"],
+  BYTE: ["MB100", "MB101", "MB102", "MB103", "MB104", "MB105"],
+  INT: ["MW110", "MW112", "MW114", "MW116", "MW118", "MW200"],
+  WORD: ["MW120", "MW122", "MW124", "MW126", "MW128", "MW202"],
+  DINT: ["MD130", "MD134", "MD138", "MD204", "MD208", "MD212"],
+  DWORD: ["MD140", "MD144", "MD148", "MD216", "MD220", "MD224"],
+  REAL: ["MD150", "MD154", "MD158", "MD228", "MD232", "MD236"],
+};
+const TIA = new Set(TIA_OPS.map((o) => o.id));
+
+function ladder(elements: Element[][], kind: "main" | "sbr" = "main", cpu?: string): Project {
+  const p = newProject("Project1", cpu);
   const b = kind === "main" ? p.blocks[0] : createBlock("sbr", 0, "ladder");
   if (b.language !== "ladder") throw new Error();
   b.program.networks = elements.map((e) => ({ id: newId(), title: "", comment: "", elements: e }));
@@ -59,11 +71,11 @@ describe("S7-200 operations", () => {
       for (const [pin, type] of [...op.inputs, ...op.outputs]) {
         const k = used.get(type) ?? 0;
         used.set(type, k + 1);
-        pins[pin] = pin === "N" ? "3" : SAMPLE[type][k];
+        pins[pin] = pin === "N" ? "3" : (TIA.has(op.id) ? SAMPLE_TIA[type] : SAMPLE[type])[k];
       }
       const element = box(op.id, pins, op.operand ? "M1.0" : "");
       const elements = op.compare ? [element, { kind: "coil", id: newId(), type: "out", operand: "Q0.0" } as Element] : [no("I0.0"), element];
-      const project = ladder([elements], op.only === "sbr" ? "sbr" : "main");
+      const project = ladder([elements], op.only === "sbr" ? "sbr" : "main", TIA.has(op.id) ? "1214C DC/DC/DC" : undefined);
       if (op.only === "sbr" && project.blocks[0].language === "ladder") project.blocks[0].program.networks = [{ id: newId(), title: "", comment: "", elements: [box("SBR_0", {})] }];
       const c = compileProject(project);
       expect(c.problems.map((p) => p.message), op.id).toEqual([]);
@@ -73,7 +85,7 @@ describe("S7-200 operations", () => {
 
   it("every operation compiles in FBD", () => {
     for (const op of OPS) {
-      if (op.only) continue;
+      if (op.only || TIA.has(op.id)) continue;
       const p = newProject("x", undefined, "fbd");
       const main = p.blocks[0];
       if (main.language !== "fbd") throw new Error();

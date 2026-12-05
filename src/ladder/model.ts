@@ -13,7 +13,12 @@ import { type OpSpec, OPS, canonicalOp } from "../graphical/s7200ops";
 
 /** pos/neg without an operand detect an edge of the power flow, as on the S7-200; not inverts the power flow. */
 export type ContactType = "no" | "nc" | "pos" | "neg" | "not";
-export type CoilType = "out" | "neg" | "set" | "reset";
+/**
+ * out, neg: –( )– and –(/)–; set, reset: –(S)– / –(R)– (with `count`: SET_BF, RESET_BF);
+ * pedge, nedge: –(P)– / –(N)–, the operand is on for one scan at an edge of the power flow;
+ * jmp, jmpn: jump to the network labelled by the operand when the power flow is 1 / 0.
+ */
+export type CoilType = "out" | "neg" | "set" | "reset" | "pedge" | "nedge" | "jmp" | "jmpn";
 
 export interface Contact {
   kind: "contact";
@@ -55,6 +60,8 @@ export interface Network {
   id: string;
   title: string;
   comment: string;
+  /** Jump label at the start of the network (S7-300 and newer). */
+  label?: string;
   elements: Element[];
 }
 
@@ -91,6 +98,12 @@ export interface BoxDef {
   user?: BlockInterface;
   /** The S7-200 operation of `op` and `cmp` boxes. */
   op?: OpSpec;
+  /** fb boxes: the instance is a name (IEC_Timer_0_DB), not a timer or counter number. */
+  named?: boolean;
+  /** Time inputs (PT, TV): plain numbers are milliseconds. */
+  time?: string[];
+  /** ST type of the instance, when it isn't the title. */
+  stType?: string;
 }
 
 // S7-200 boxes: a timer (T37) or counter (C0) is named by its operand; its
@@ -105,9 +118,21 @@ const timer = (title: string): BoxDef => ({
   outputs: [],
 });
 
+function iec(title: string, powerIn: string, powerOut: string, inputs: string[], outputs: string[], time: string[] = []): BoxDef {
+  return { kind: "fb", title, powerIn, powerOut, inputs, outputs, named: true, ...(time.length ? { time } : {}) };
+}
+
+function s5(title: string): BoxDef {
+  return { kind: "fb", title, powerIn: "S", powerOut: "Q", inputs: ["TV", "R"], outputs: [], time: ["TV"] };
+}
+
+export const IEC_TIMERS = new Set(["IEC_TP", "IEC_TON", "IEC_TOF", "IEC_TONR"]);
+export const IEC_COUNTERS = new Set(["IEC_CTU", "IEC_CTD", "IEC_CTUD"]);
+export const S5_TIMERS = new Set(["S_PULSE", "S_PEXT", "S_ODT", "S_ODTS", "S_OFFDT"]);
+
 function opBox(spec: OpSpec): BoxDef {
   if (spec.compare)
-    return { kind: "cmp", title: spec.title, powerIn: "", powerOut: "", inputs: ["IN1", "IN2"], outputs: [], operator: spec.compare, op: spec };
+    return { kind: "cmp", title: spec.title, powerIn: "", powerOut: "", inputs: spec.inputs.map(([n]) => n), outputs: [], operator: spec.compare, op: spec };
   return {
     kind: "op",
     title: spec.title,
@@ -128,6 +153,22 @@ export const BOXES: Record<string, BoxDef> = {
   CTU: { kind: "fb", title: "CTU", powerIn: "CU", powerOut: "Q", inputs: ["R", "PV"], outputs: [] },
   CTD: { kind: "fb", title: "CTD", powerIn: "CD", powerOut: "Q", inputs: ["LD", "PV"], outputs: [] },
   CTUD: { kind: "fb", title: "CTUD", powerIn: "CU", powerOut: "Q", inputs: ["CD", "R", "PV"], outputs: [] },
+  // IEC timers and counters (S7-300 and newer): named instances, times as T#5S.
+  IEC_TP: iec("TP", "IN", "Q", ["PT"], ["ET"], ["PT"]),
+  IEC_TON: iec("TON", "IN", "Q", ["PT"], ["ET"], ["PT"]),
+  IEC_TOF: iec("TOF", "IN", "Q", ["PT"], ["ET"], ["PT"]),
+  IEC_TONR: { ...iec("TONR", "IN", "Q", ["R", "PT"], ["ET"], ["PT"]), stType: "_ldIEC_TONR" },
+  IEC_CTU: iec("CTU", "CU", "Q", ["R", "PV"], ["CV"]),
+  IEC_CTD: iec("CTD", "CD", "Q", ["LD", "PV"], ["CV"]),
+  IEC_CTUD: iec("CTUD", "CU", "QU", ["CD", "R", "LD", "PV"], ["QD", "CV"]),
+  IEC_R_TRIG: iec("R_TRIG", "CLK", "Q", [], []),
+  IEC_F_TRIG: iec("F_TRIG", "CLK", "Q", [], []),
+  // SIMATIC (S5) timers of the S7-300/400: a timer number (T1), the time at TV.
+  S_PULSE: s5("S_PULSE"),
+  S_PEXT: s5("S_PEXT"),
+  S_ODT: s5("S_ODT"),
+  S_ODTS: s5("S_ODTS"),
+  S_OFFDT: s5("S_OFFDT"),
   ...Object.fromEntries(OPS.map((o) => [o.id, opBox(o)])),
 };
 
@@ -229,6 +270,7 @@ export function parseProgram(text: string): LadderProgram {
       id: newId(),
       title: n.title ?? "",
       comment: n.comment ?? "",
+      ...(n.label ? { label: n.label } : {}),
       elements: withIds(n.elements ?? []),
     })),
   };

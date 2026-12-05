@@ -4,9 +4,9 @@ import type { SeriesPath } from "./edit";
 import { type Library, NO_LIBRARY } from "../graphical/library";
 import { type Box, type Element, boxDef } from "./model";
 
-/** Height of a contact or coil row; the wire runs at WIRE_Y. */
-export const ROW = 66;
-export const WIRE_Y = 44;
+/** Height of a contact or coil row; the wire runs at WIRE_Y (below the tag and operand lines). */
+export const ROW = 80;
+export const WIRE_Y = 58;
 export const CONTACT_W = 100;
 export const GAP = 22;
 export const EMPTY_GAP = 44;
@@ -59,6 +59,13 @@ export function boxRows(e: Box, library: Library = NO_LIBRARY): number {
   return 1 + Math.max(def.inputs.length, def.outputs.length);
 }
 
+/** Height of a box with `rows` pin rows: instance above, data type below. */
+export function boxHeight(rows: number): number {
+  return WIRE_Y + (rows - 1) * PIN_ROW + BOX_FOOT;
+}
+/** Below the last pin row: the body's end and the data type. */
+export const BOX_FOOT = 44;
+
 function isOutput(e: Element): boolean {
   if (e.kind === "coil") return true;
   return e.kind === "parallel" && e.branches.every((b) => b.length > 0 && b.every((x) => x.kind === "coil"));
@@ -77,7 +84,7 @@ function measure(e: Element, library: Library): Size {
       // Set and reset coils show N below.
       return { w: CONTACT_W, h: e.type === "set" || e.type === "reset" ? ROW + 18 : ROW };
     case "box":
-      return { w: BOX_W, h: WIRE_Y + (boxRows(e, library) - 1) * PIN_ROW + 26 };
+      return { w: BOX_W, h: boxHeight(boxRows(e, library)) };
     case "parallel": {
       const sizes = e.branches.map((b) => measureSeries(b, library));
       return { w: Math.max(...sizes.map((s) => s.w)), h: sizes.reduce((sum, s) => sum + s.h, 0) };

@@ -90,16 +90,24 @@ jobs:
             ⚠️ **Beta — PLCloud by Renstek.**
 
             New in this version:
-            - 🎨 Flat, modern menu bar, menus and toolbar in the project view
+            - 📂 All "Basic instructions" folders: general, bit logic, timers, counters, comparators, math, move, conversion, program control, word logic, shift and rotate
+            - 🧩 Different instruction sets per CPU family: S7-200 (TON/T37, CTU/C0, V memory), S7-300/400 (S5 timers S_ODT, S_PEXT …, jumps), S7-1200/1500 (IEC timers and counters with instances, MIN/MAX/LIMIT, SCALE_X/NORM_X, SEL/MUX …); instructions a CPU lacks are greyed out
+            - 🏷️ S7-300 and newer: PLC tag table; addresses typed into the program become tags ("Tag_1" / %I0.0)
+            - ↪️ Jumps and labels (JMP, JMPN, LABEL), -(P)-, -(N)-, -(/)-, SET_BF / RESET_BF
+            - 👓 Monitoring shows boxes and live values (ET, CV, compare inputs)
 
-            Also included (since v0.0.2): project view with project tree, inspector and task pane; monitoring of the ladder power flow; modifying values with a right-click (Ctrl+F2 / Ctrl+F3).
+            Also included: menu bar in a flat, modern style; monitoring of the ladder power flow; modifying values with a right-click (Ctrl+F2 / Ctrl+F3).
 
             ⚠️ **Beta — Renstek ürünü PLCloud.**
 
             Bu sürümde yeni:
-            - 🎨 Proje görünümünde düz, modern menü çubuğu, menüler ve araç çubuğu
+            - 📂 Tüm "Temel komutlar" klasörleri: genel, bit mantığı, zamanlayıcılar, sayıcılar, karşılaştırma, matematik, taşıma, dönüştürme, program kontrol, kelime mantığı, kaydırma ve döndürme
+            - 🧩 CPU ailesine göre farklı komut setleri: S7-200 (TON/T37, CTU/C0, V bellek), S7-300/400 (S5 zamanlayıcılar S_ODT, S_PEXT …, atlamalar), S7-1200/1500 (instance'lı IEC zamanlayıcı ve sayıcılar, MIN/MAX/LIMIT, SCALE_X/NORM_X, SEL/MUX …); CPU'da olmayan komutlar soluk görünür
+            - 🏷️ S7-300 ve üstü: PLC değişken tablosu; programa yazılan adresler değişken olur ("Tag_1" / %I0.0)
+            - ↪️ Atlama ve etiketler (JMP, JMPN, LABEL), -(P)-, -(N)-, -(/)-, SET_BF / RESET_BF
+            - 👓 Gözlemleme kutuları ve canlı değerleri gösterir (ET, CV, karşılaştırma girişleri)
 
-            Ayrıca (v0.0.2'den beri): proje ağacı, denetçi ve görevler panelli proje görünümü; ladder akımını gözlemleme; sağ tıkla değer değiştirme (Ctrl+F2 / Ctrl+F3).
+            Ayrıca: düz, modern menü çubuğu; ladder akımını gözlemleme; sağ tıkla değer değiştirme (Ctrl+F2 / Ctrl+F3).
 
             🖥️ Windows: `…_x64-setup.exe` / `.msi` · macOS: `.dmg` · Linux: `.AppImage`, `.deb`, `.rpm`. The installers are not code-signed yet / Kurulum dosyaları henüz imzalı değil (Windows: *More info → Run anyway* / *Ek bilgi → Yine de çalıştır*; macOS: right-click → *Open* / sağ tık → *Aç*).
           releaseDraft: ${{ github.ref_type == 'tag' }}

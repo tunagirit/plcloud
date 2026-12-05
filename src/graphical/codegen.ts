@@ -163,7 +163,7 @@ export function render(
   decls: Declarations,
   body: Writer,
   problems: Problem[],
-  generated: { vars?: string[]; temps?: string[] } = {},
+  generated: { vars?: string[]; temps?: string[]; ints?: string[] } = {},
 ): Compiled {
   const out = new Writer();
   const programAt: Location = { kind: "program" };
@@ -200,6 +200,7 @@ export function render(
   });
   section("VAR_TEMP", "temp", false, () => {
     for (const name of generated.temps ?? []) out.line(programAt, `    ${name} : BOOL;`);
+    for (const name of generated.ints ?? []) out.line(programAt, `    ${name} : INT;`);
   });
   out.line(programAt, "");
   out.lines.push(...body.lines);

@@ -14,7 +14,8 @@ import { compileFbd } from "../fbd/compile";
 import { type FbdBlock, type FbdProgram, fbdDef, walkNetwork } from "../fbd/model";
 import { compileLadder } from "../ladder/compile";
 import { type StlHost, compileStl, stlTimers } from "../stl/compile";
-import { type LadderProgram, boxDef, walk } from "../ladder/model";
+import { IEC_COUNTERS, IEC_TIMERS, type LadderProgram, S5_TIMERS, boxDef, walk } from "../ladder/model";
+import { FAM_NAME, type Fam, available, famOf, familiesOf } from "./instructions";
 import type { Diagnostic, TagValue } from "../sim/types";
 import { type BlockKind, type Project, type ProjectBlock, blockName, cpu } from "./model";
 import { pinType } from "../graphical/s7200ops";
@@ -32,6 +33,10 @@ import {
   counterSource,
   counterType,
   formatAddress,
+  IEC_TONR_TYPE,
+  iecTonrSource,
+  s5Source,
+  s5Type,
   hiddenName,
   normalizeAddress,
   parseAddress,
@@ -121,6 +126,12 @@ export function compileProject(project: Project): CompiledProject {
 
   // Timers and counters first (a reset coil may come before its box), then all operands.
   for (const b of project.blocks) collectTimers(b, resolver);
+  const fam = famOf(theCpu.family);
+  for (const b of project.blocks) {
+    if (b.language !== "ladder") continue;
+    const add = (at: Location, message: string) => problems.push({ at: { kind: "block", block: b.id, at }, message });
+    collectInstances(b.program, resolver, fam, add);
+  }
   const temps = project.blocks.map((b) => {
     const add = (at: Location, message: string) => problems.push({ at: { kind: "block", block: b.id, at }, message });
     return localVariables(b, add);
@@ -135,7 +146,7 @@ export function compileProject(project: Project): CompiledProject {
       stl.set(b.id, compileStl(program, stlHost(resolver, library, add, b.kind), { library, globals: new Set() }));
       return b.program;
     }
-    return b.language === "ladder" ? rewriteLadder(b.program, resolver, library, add, b.kind) : rewriteFbd(b.program, resolver, library, add, b.kind);
+    return b.language === "ladder" ? rewriteLadder(b.program, resolver, library, add, b.kind, fam) : rewriteFbd(b.program, resolver, library, add, b.kind);
   });
 
   // Status chart: its addresses exist even when the program doesn't use them.
@@ -178,6 +189,8 @@ export function compileProject(project: Project): CompiledProject {
     types.add(timerType(kind, res));
   }
   for (const kind of new Set(resolver.counters.values())) source += `${counterSource(kind)}\n`;
+  for (const kind of new Set(resolver.s5.values())) source += `${s5Source(kind)}\n`;
+  if ([...resolver.iec.values()].some((i) => i.type === "IEC_TONR")) source += `${iecTonrSource()}\n`;
 
   // Global memory.
   const dataLines: CompiledProject["dataLines"] = [];
@@ -199,6 +212,16 @@ export function compileProject(project: Project): CompiledProject {
   for (const [n, kind] of resolver.counters) {
     source += `    ${hiddenName({ area: "C", size: "X", byte: n, bit: 0 })} : ${counterType(kind)};\n`;
     globals.add(hiddenName({ area: "C", size: "X", byte: n, bit: 0 }).toLowerCase());
+  }
+  for (const [n, kind] of resolver.s5) {
+    const name = hiddenName({ area: "T", size: "X", byte: n, bit: 0 });
+    source += `    ${name} : ${s5Type(kind)};\n`;
+    globals.add(name.toLowerCase());
+  }
+  for (const { name, type } of resolver.iec.values()) {
+    const def = boxDef(type);
+    source += `    ${name} : ${type === "IEC_TONR" ? IEC_TONR_TYPE : (def.stType ?? def.title)};\n`;
+    globals.add(name.toLowerCase());
   }
   source += `    ${SYSTEM_INSTANCE} : _ldSystem;\n`;
   for (const b of project.blocks) {
@@ -257,6 +280,44 @@ function localVariables(b: ProjectBlock, add: AddProblem): Variable[] {
     out.push({ name, type, initial: "", comment: v.comment, section: "temp" });
   });
   return out;
+}
+
+/** IEC instances (IEC_Timer_0_DB) and SIMATIC timers (T1) of a ladder block. */
+function collectInstances(program: LadderProgram, r: Resolver, fam: Fam, add: AddProblem) {
+  program.networks.forEach((n, ni) =>
+    walk(n.elements, (e) => {
+      if (e.kind !== "box") return;
+      const at: Location = { kind: "element", network: ni, id: e.id };
+      const def = boxDef(e.type);
+      if (def.named) {
+        const name = e.instance.trim().replace(/"/g, "");
+        if (!name) return add(at, `${def.title}: instance missing (e.g. ${IEC_TIMERS.has(e.type) ? "IEC_Timer_0_DB" : IEC_COUNTERS.has(e.type) ? "IEC_Counter_0_DB" : `${def.title}_DB`})`);
+        if (!SYMBOL_NAME.test(name) || parseAddress(name)) return add(at, `'${name}' is not a valid instance name`);
+        if (name.toLowerCase().startsWith(GENERATED_PREFIX)) return add(at, `names starting with ${GENERATED_PREFIX} are reserved`);
+        const other = r.iec.get(name.toLowerCase());
+        if (other && other.type !== e.type) return add(at, `${name} is already a ${boxDef(other.type).title}`);
+        if (r.symbolAddress(name)) return add(at, `${name} is already a tag`);
+        r.iec.set(name.toLowerCase(), { name, type: e.type });
+      } else if (S5_TIMERS.has(e.type)) {
+        if (fam !== "300") return;
+        const a = r.timerOrCounter(e.instance);
+        if (!a || a.area !== "T" || a.byte > 255) return;
+        const other = r.s5.get(a.byte);
+        if (other && other !== e.type) return add(at, `T${a.byte} is already used as ${other}`);
+        r.s5.set(a.byte, e.type);
+      }
+    }),
+  );
+}
+
+/** A time operand: T#5S and S5T#5S as they are, plain numbers in ms. */
+function timeOperand(text: string, at: Location, add: AddProblem): string {
+  const t = text.trim();
+  if (!t) return t;
+  if (/^(S5)?T#/i.test(t)) return t.replace(/^S5/i, "");
+  if (/^\d+$/.test(t)) return `T#${t}MS`;
+  add(at, `'${t}' is not a time: use e.g. T#5S, T#500MS`);
+  return t;
 }
 
 /** Records the timers and counters the boxes of a block run (problems come in the rewrite). */
@@ -379,12 +440,27 @@ function stlHost(r: Resolver, library: Map<string, BlockInterface>, add: AddProb
   };
 }
 
-function rewriteLadder(program: LadderProgram, r: Resolver, library: Map<string, BlockInterface>, add: AddProblem, kind: BlockKind): LadderProgram {
+function rewriteLadder(
+  program: LadderProgram,
+  r: Resolver,
+  library: Map<string, BlockInterface>,
+  add: AddProblem,
+  kind: BlockKind,
+  fam: Fam = "200",
+): LadderProgram {
   const copy = JSON.parse(JSON.stringify(program)) as LadderProgram;
-  copy.networks.forEach((n, ni) =>
+  copy.networks.forEach((n, ni) => {
+    if (fam === "200" && n.label?.trim()) add({ kind: "network", network: ni }, "jump labels are not available on the S7-200");
     walk(n.elements, (e) => {
       const at: Location = { kind: "element", network: ni, id: e.id };
+      if (!available(e, fam)) {
+        const where = familiesOf(e).map((f) => FAM_NAME[f]);
+        const name = e.kind === "box" ? boxDef(e.type).title : e.kind === "coil" ? `coil ${e.type}` : e.kind === "contact" ? `contact ${e.type}` : "branch";
+        add(at, `${name} is not available on the ${FAM_NAME[fam]}${where.length ? ` (only ${where.join(", ")})` : ""}`);
+        return;
+      }
       if (e.kind === "contact") e.operand = operand(r, e.operand, "bit", at, add);
+      else if (e.kind === "coil" && (e.type === "jmp" || e.type === "jmpn")) return;
       else if (e.kind === "coil") {
         if (!e.operand.trim()) return;
         const n = (e.type === "set" || e.type === "reset") && e.count?.trim() ? e.count.trim() : "1";
@@ -396,6 +472,13 @@ function rewriteLadder(program: LadderProgram, r: Resolver, library: Map<string,
       } else if (e.kind === "box") {
         if (TIMER_KINDS.has(e.type) || COUNTER_KINDS.has(e.type)) e.instance = boxInstance(e.type, e.instance, r, at, add);
         const def = boxDef(e.type, library);
+        if (S5_TIMERS.has(e.type)) {
+          const a = r.timerOrCounter(e.instance);
+          if (!a || a.area !== "T" || a.byte > 255) add(at, `${def.title} needs a timer such as T1, not '${e.instance.trim()}'`);
+          else e.instance = hiddenName(a);
+        }
+        if (def.named) e.instance = e.instance.trim().replace(/"/g, "");
+        for (const pin of def.time ?? []) if (e.pins[pin] !== undefined) e.pins[pin] = timeOperand(e.pins[pin], at, add);
         if (def.op?.operand && e.instance.trim()) e.instance = operand(r, e.instance, "bit", at, add);
         if (def.op?.only && def.op.only !== kind) add(at, `${def.title} can only be used in ${def.op.only === "main" ? "MAIN" : "a subroutine"}`);
         for (const pin of Object.keys(e.pins)) {
@@ -403,12 +486,13 @@ function rewriteLadder(program: LadderProgram, r: Resolver, library: Map<string,
             delete e.pins[pin];
             continue;
           }
+          if (def.time?.includes(pin)) continue;
           const typed = def.op && pinType(def.op, pin);
           e.pins[pin] = operand(r, e.pins[pin], typed || (LADDER_BIT_PINS.has(pin) ? "bit" : "word"), at, add);
         }
       }
-    }),
-  );
+    });
+  });
   return copy;
 }
 
@@ -491,6 +575,16 @@ export function displayValues(compiled: CompiledProject, project: Project, value
   };
   for (const n of r.timers.keys()) tc("T", n);
   for (const n of r.counters.keys()) tc("C", n);
+  for (const n of r.s5.keys()) tc("T", n);
+  // IEC instances: IEC_Timer_0_DB.Q, .ET, .CV; the bare name is its output.
+  for (const { name, type } of r.iec.values()) {
+    const def = boxDef(type);
+    for (const m of [def.powerOut, ...def.outputs, "Q", "QU", "QD", "ET", "CV"]) {
+      const v = values[`${name}.${m}`];
+      if (v) out[`${name}.${m}`] = v;
+    }
+    if (values[`${name}.${def.powerOut}`]) out[name] = values[`${name}.${def.powerOut}`];
+  }
   for (const s of project.symbols) {
     const a = normalizeAddress(s.address);
     const name = s.name.trim();

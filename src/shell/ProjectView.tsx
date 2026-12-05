@@ -10,9 +10,9 @@ import { channels } from "../project/s7200";
 import { TreeIcon, type TreeIconKind } from "./icons";
 
 /** What the project tree can select. */
-export type TreeItem = "project" | "devices" | "plc" | "config" | "blocks" | "main";
+export type TreeItem = "project" | "devices" | "plc" | "config" | "blocks" | "main" | "tags";
 /** Editors in the middle of the project view. */
-export type EditorId = "main" | "device";
+export type EditorId = "main" | "device" | "tags";
 export type InspectorTab = "properties" | "info" | "diagnostics";
 export type TaskTab = "instructions" | "testing";
 
@@ -132,6 +132,8 @@ export function ProjectTree(p: {
   onOpen(item: TreeItem): void;
   blocksOpen: boolean;
   onToggleBlocks(): void;
+  /** S7-300 and newer: the PLC tag table. */
+  showTags?: boolean;
 }) {
   const { t } = p;
   const rows: TreeRow[] = [
@@ -141,6 +143,7 @@ export function ProjectTree(p: {
     { id: "config", depth: 2, icon: "config", label: t.deviceConfig },
     { id: "blocks", depth: 2, icon: "folder", label: t.programBlocks },
     ...(p.blocksOpen ? [{ id: "main" as const, depth: 3, icon: "ob" as const, label: "Main [OB1]", count: p.problems || undefined }] : []),
+    ...(p.showTags ? [{ id: "tags" as const, depth: 2, icon: "tags" as const, label: t.plcTags }] : []),
   ];
   return (
     <ul className="pv-tree" role="tree" aria-label={t.projectTree}>

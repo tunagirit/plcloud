@@ -3975,3 +3975,292 @@ button.primary:hover:not(:disabled) {
 .pv .menu-title:focus:not(:focus-visible) {
   outline: none;
 }
+
+/* Instruction folders. */
+.ins-folder {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1b252d;
+  text-align: left;
+}
+.ins-folder:hover {
+  background: var(--tia-select);
+}
+.ins-caret {
+  width: 10px;
+  color: #4d5a63;
+}
+.ins-folder-name {
+  flex: 1;
+}
+.ins-folder-count {
+  color: #6b7780;
+  font-weight: 400;
+  font-size: 11px;
+}
+.ins-group ul .ins-item {
+  padding-left: 26px;
+}
+.ins-title {
+  font-weight: 600;
+  white-space: nowrap;
+  min-width: 64px;
+}
+.ins-desc {
+  color: #6b7780;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ins-item.unavailable {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.ins-item.unavailable:hover {
+  background: transparent;
+}
+.lad-sym-text.tiny {
+  font-size: 8px;
+}
+
+/* Tag line above an operand (S7-300 and newer). */
+.lad-tag-line {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  right: 4px;
+  text-align: center;
+  font: 11px Consolas, "Courier New", monospace;
+  color: #4d5a63;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.lad-el .lad-operand {
+  top: 17px;
+}
+.lad-count {
+  position: absolute;
+  top: 74px;
+  left: 30px;
+  width: 40px;
+  text-align: center;
+  font: 600 12px Consolas, "Courier New", monospace;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.lad-count:hover,
+.lad-count:focus {
+  border-color: #b9c3ca;
+  background: #fff;
+}
+.lad-symbol {
+  top: 40px;
+}
+
+/* Boxes. */
+.lad-box-body {
+  fill: #fff;
+  stroke: #1b252d;
+  stroke-width: 1.5;
+}
+.lad-box-title {
+  font: 700 12px Arial, sans-serif;
+  fill: #1b252d;
+}
+.lad-pin {
+  font: 11px Arial, sans-serif;
+  fill: #33414b;
+}
+.lad-pin-wire {
+  stroke: #1b252d;
+  stroke-width: 1.5;
+}
+.lad-box:hover {
+  background: transparent;
+}
+.lad-box.selected {
+  outline: none;
+  background: transparent;
+}
+.lad-box.selected .lad-box-grip {
+  outline: 2px solid var(--tia-accent);
+}
+.lad-box-grip {
+  position: absolute;
+  cursor: grab;
+}
+.lad-instance {
+  position: absolute;
+  top: 2px;
+  left: 60px;
+  width: 144px;
+  text-align: center;
+  font: 600 12px Consolas, "Courier New", monospace;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 1px 2px;
+}
+.lad-pin-input {
+  position: absolute;
+  height: 20px;
+  text-align: right;
+  font: 600 11px Consolas, "Courier New", monospace;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 1px 3px;
+}
+.lad-pin-input.out {
+  text-align: left;
+}
+.lad-instance::placeholder,
+.lad-pin-input::placeholder {
+  color: #d32f2f;
+}
+.lad-pin-input.out::placeholder {
+  color: #9aa5ad;
+}
+.lad-instance:hover,
+.lad-instance:focus,
+.lad-pin-input:hover,
+.lad-pin-input:focus {
+  border-color: #b9c3ca;
+  background: #fff;
+}
+.lad-box.invalid .lad-box-body {
+  stroke: #e57373;
+}
+.lad-variant {
+  position: absolute;
+  height: 20px;
+  font-size: 11px;
+  padding: 0 2px;
+  border: 1px solid #cfd6db;
+  background: #f6f8f9;
+}
+.lad-pin-value {
+  position: absolute;
+  font: 600 10px Consolas, "Courier New", monospace;
+  color: #0b7a3e;
+  background: #e5f5ec;
+  border-radius: 2px;
+  padding: 0 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+.lad-pin-value.inst {
+  top: 20px;
+  left: 192px;
+}
+.lad.monitoring .mon.active .lad-box-body {
+  stroke: #1a73e8;
+  stroke-width: 2;
+}
+
+/* Jump label in the network header. */
+.lad-label {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #1b252d;
+  background: #fff;
+  padding: 0 2px 0 4px;
+}
+.lad-label-input {
+  border: none;
+  background: transparent;
+  font: 700 12px Consolas, "Courier New", monospace;
+  padding: 1px 0;
+}
+.lad-label-delete {
+  border: none;
+  background: transparent;
+  color: #6b7780;
+  padding: 0 3px;
+}
+
+/* PLC tag table. */
+.tag-table {
+  padding: 8px 12px;
+  overflow: auto;
+  height: 100%;
+}
+.tag-table-title {
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.tag-table table {
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 640px;
+}
+.tag-table th {
+  background: #eef2f4;
+  border: 1px solid #dde3e7;
+  padding: 3px 6px;
+  text-align: left;
+  font-weight: 600;
+}
+.tag-table td {
+  border: 1px solid #e4e9ec;
+  padding: 0;
+}
+.tag-table td.no,
+.tag-table th.no {
+  width: 28px;
+  text-align: center;
+  color: #6b7780;
+}
+.tag-table td.type {
+  padding: 0 6px;
+  color: #4d5a63;
+  width: 70px;
+}
+.tag-table input {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.tag-table input:focus {
+  border-color: var(--tia-accent);
+  background: #fff;
+}
+.tag-table input.invalid {
+  color: #c62828;
+  text-decoration: underline wavy #e57373;
+}
+.tag-table .mono {
+  font-family: Consolas, "Courier New", monospace;
+}
+.tag-delete {
+  border: none;
+  background: transparent;
+  color: #6b7780;
+}
+.tag-add-row button {
+  border: none;
+  background: transparent;
+  color: var(--tia-accent-2);
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.tag-hint {
+  color: #6b7780;
+  font-size: 12px;
+}
+.pv-tree-row {
+  user-select: none;
+}

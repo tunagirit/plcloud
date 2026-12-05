@@ -297,6 +297,132 @@ export const OPS: OpSpec[] = [
   ),
 ];
 
+// ── Operations of the S7-300/400 and S7-1200/1500 instruction sets ────────
+// Stored with a type suffix (ADD_I, MIN_R); the editor shows them as one box
+// (MIN) with the data type below the title, as on these CPUs.
+
+const NUM: [string, DataType, string][] = [
+  ["I", T.I, "Int"],
+  ["DI", T.D, "DInt"],
+  ["R", T.R, "Real"],
+];
+
+const fn2 = (id: string, title: string, f: string, en: string, tr: string, category: OpCategory) =>
+  NUM.map(([s, t]): OpSpec => ({ id: `${id}_${s}`, title, category, inputs: [["IN1", t], ["IN2", t]], outputs: [["OUT", t]], expr: (a) => `${f}(${a.IN1}, ${a.IN2})`, hint: { en, tr } }));
+
+/** Lowest set bit of a word (ENCO): nested SEL from bit 15 down to bit 0. */
+function encoExpr(x: string): string {
+  let e = "0";
+  for (let i = 15; i >= 0; i--) e = `SEL((${x} AND WORD#${1 << i}) <> WORD#0, ${e}, ${i})`;
+  return e;
+}
+
+const floorExpr = (x: string) => `SEL(${x} < DINT_TO_REAL(TRUNC(${x})), TRUNC(${x}), TRUNC(${x}) - 1)`;
+const ceilExpr = (x: string) => `SEL(${x} > DINT_TO_REAL(TRUNC(${x})), TRUNC(${x}), TRUNC(${x}) + 1)`;
+
+export const TIA_OPS: OpSpec[] = [
+  // Compare: value in range / out of range.
+  ...NUM.map(([s, t]): OpSpec => ({
+    id: `IN_RANGE_${s}`,
+    title: "IN_RANGE",
+    category: "compare",
+    inputs: [["MIN", t], ["VAL", t], ["MAX", t]],
+    outputs: [],
+    compare: "range",
+    expr: (a) => `(${a.VAL} >= ${a.MIN}) AND (${a.VAL} <= ${a.MAX})`,
+    hint: { en: "On when MIN <= VAL <= MAX", tr: "MIN <= VAL <= MAX ise açık" },
+  })),
+  ...NUM.map(([s, t]): OpSpec => ({
+    id: `OUT_RANGE_${s}`,
+    title: "OUT_RANGE",
+    category: "compare",
+    inputs: [["MIN", t], ["VAL", t], ["MAX", t]],
+    outputs: [],
+    compare: "outrange",
+    expr: (a) => `(${a.VAL} < ${a.MIN}) OR (${a.VAL} > ${a.MAX})`,
+    hint: { en: "On when VAL < MIN or VAL > MAX", tr: "VAL < MIN veya VAL > MAX ise açık" },
+  })),
+
+  // Math.
+  ...NUM.filter(([s]) => s !== "R").map(([s, t]) => binary(`MOD_${s}`, "MOD", t, "MOD", "Remainder of a division: OUT = IN1 MOD IN2", "Bölmeden kalan: OUT = IN1 MOD IN2")),
+  ...NUM.map(([s, t]) => unary(`NEG_${s}`, "NEG", t, t, (x) => `-(${x})`, "Negate: OUT = -IN", "İşaret değiştir: OUT = -IN", "math")),
+  ...NUM.map(([s, t]) => unary(`ABS_${s}`, "ABS", t, t, (x) => `ABS(${x})`, "Absolute value", "Mutlak değer", "math")),
+  ...fn2("MIN", "MIN", "MIN", "Smaller of IN1 and IN2", "IN1 ve IN2'nin küçüğü", "math"),
+  ...fn2("MAX", "MAX", "MAX", "Larger of IN1 and IN2", "IN1 ve IN2'nin büyüğü", "math"),
+  ...NUM.map(([s, t]): OpSpec => ({
+    id: `LIMIT_${s}`,
+    title: "LIMIT",
+    category: "math",
+    inputs: [["MN", t], ["IN", t], ["MX", t]],
+    outputs: [["OUT", t]],
+    expr: (a) => `LIMIT(${a.MN}, ${a.IN}, ${a.MX})`,
+    hint: { en: "Limit IN to MN … MX", tr: "IN'i MN … MX aralığında sınırla" },
+  })),
+  ...NUM.filter(([s]) => s !== "R").flatMap(([s, t]): OpSpec[] =>
+    (["INC", "DEC"] as const).map((fn) => ({
+      id: `${fn}_${s}`,
+      title: fn,
+      category: "math",
+      inputs: [["IN_OUT", t]],
+      outputs: [],
+      stmt: (a) => `${a.IN_OUT} := ${a.IN_OUT} ${fn === "INC" ? "+" : "-"} 1;`,
+      hint: fn === "INC" ? { en: "Increment: IN_OUT = IN_OUT + 1", tr: "Artır: IN_OUT = IN_OUT + 1" } : { en: "Decrement: IN_OUT = IN_OUT - 1", tr: "Azalt: IN_OUT = IN_OUT - 1" },
+    })),
+  ),
+  unary("SQR", "SQR", T.R, T.R, (x) => `${x} * ${x}`, "Square", "Kare", "float"),
+  unary("FRAC", "FRAC", T.R, T.R, (x) => `${x} - DINT_TO_REAL(TRUNC(${x}))`, "Fractional part", "Ondalık kısım", "float"),
+  { ...binary("EXPT", "EXPT", T.R, "**", "", "", "float"), expr: (a) => `EXPT(${a.IN1}, ${a.IN2})`, hint: { en: "Exponent: OUT = IN1 ** IN2", tr: "Üs alma: OUT = IN1 ** IN2" } },
+  unary("ASIN", "ASIN", T.R, T.R, (x) => `ASIN(${x})`, "Arc sine (radians)", "Ark sinüs (radyan)", "float"),
+  unary("ACOS", "ACOS", T.R, T.R, (x) => `ACOS(${x})`, "Arc cosine (radians)", "Ark kosinüs (radyan)", "float"),
+  unary("ATAN", "ATAN", T.R, T.R, (x) => `ATAN(${x})`, "Arc tangent (radians)", "Ark tanjant (radyan)", "float"),
+
+  // Conversion.
+  unary("I_R", "I_R", T.I, T.R, (x) => `INT_TO_REAL(${x})`, "Integer to real", "Tamsayıdan reel sayıya", "convert"),
+  unary("CEIL", "CEIL", T.R, T.D, ceilExpr, "Round up to a double integer", "Yukarı yuvarla (çift tamsayı)", "convert"),
+  unary("FLOOR", "FLOOR", T.R, T.D, floorExpr, "Round down to a double integer", "Aşağı yuvarla (çift tamsayı)", "convert"),
+  {
+    id: "SCALE_X",
+    title: "SCALE_X",
+    category: "convert",
+    inputs: [["MIN", T.I], ["VALUE", T.R], ["MAX", T.I]],
+    outputs: [["OUT", T.I]],
+    expr: (a) => `REAL_TO_INT(${a.VALUE} * INT_TO_REAL(${a.MAX} - ${a.MIN})) + ${a.MIN}`,
+    hint: { en: "Scale 0.0 … 1.0 to MIN … MAX", tr: "0.0 … 1.0 değerini MIN … MAX aralığına ölçekle" },
+  },
+  {
+    id: "NORM_X",
+    title: "NORM_X",
+    category: "convert",
+    inputs: [["MIN", T.I], ["VALUE", T.I], ["MAX", T.I]],
+    outputs: [["OUT", T.R]],
+    expr: (a) => `INT_TO_REAL(${a.VALUE} - ${a.MIN}) / INT_TO_REAL(${a.MAX} - ${a.MIN})`,
+    hint: { en: "Normalize MIN … MAX to 0.0 … 1.0", tr: "MIN … MAX aralığını 0.0 … 1.0'a normalle" },
+  },
+
+  // Word logic.
+  unary("ENCO", "ENCO", T.W, T.I, encoExpr, "Encode: number of the lowest set bit", "Kodla: en düşük 1 olan bitin numarası", "logic"),
+  ...NUM.map(([s, t]): OpSpec => ({
+    id: `SEL_${s}`,
+    title: "SEL",
+    category: "logic",
+    inputs: [["G", "BOOL"], ["IN0", t], ["IN1", t]],
+    outputs: [["OUT", t]],
+    expr: (a) => `SEL(${a.G}, ${a.IN0}, ${a.IN1})`,
+    hint: { en: "Select: OUT = IN0 when G is 0, IN1 when G is 1", tr: "Seç: G 0 ise OUT = IN0, G 1 ise OUT = IN1" },
+  })),
+  ...NUM.map(([s, t]): OpSpec => ({
+    id: `MUX_${s}`,
+    title: "MUX",
+    category: "logic",
+    inputs: [["K", T.I], ["IN0", t], ["IN1", t], ["IN2", t]],
+    outputs: [["OUT", t]],
+    expr: (a) => `MUX(${a.K}, ${a.IN0}, ${a.IN1}, ${a.IN2})`,
+    hint: { en: "Multiplex: OUT = IN0, IN1 or IN2 by K", tr: "Çoklayıcı: K'ya göre OUT = IN0, IN1 veya IN2" },
+  })),
+];
+
+OPS.push(...TIA_OPS.filter((o, i, all) => all.findIndex((x) => x.id === o.id) === i && !OPS.some((x) => x.id === o.id)));
+
 const BY_ID = new Map(OPS.map((o) => [o.id, o]));
 
 /** Older programs used IEC-style names; they are the integer operations (MUL and DIV are the S7-200 ones now). */

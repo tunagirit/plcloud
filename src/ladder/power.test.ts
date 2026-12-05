@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Element } from "./model";
-import { powerFlow } from "./power";
+import { constant, powerFlow } from "./power";
 
 // Seal-in: (I0.0 OR Q0.0) AND NOT I0.1 -> Q0.0
 const rung: Element[] = [
@@ -28,5 +28,25 @@ describe("powerFlow", () => {
     expect(f.in.get("stop")).toBe(false);
     expect(f.in.get("out")).toBe(false);
     expect(f.active.size).toBe(0);
+  });
+});
+
+describe("boxes and constants", () => {
+  it("reads time, hex and plain constants", () => {
+    expect(constant("T#500MS")).toBe(500);
+    expect(constant("T#1M2S")).toBe(62000);
+    expect(constant("S5T#1S")).toBe(1000);
+    expect(constant("16#FF")).toBe(255);
+    expect(constant("-3")).toBe(-3);
+  });
+
+  it("closes a comparison box by value and passes power through an IEC timer by its Q", () => {
+    const cmp: Element = { kind: "box", id: "c", type: "GT_I", instance: "", pins: { IN1: "MW0", IN2: "T#500MS" } };
+    const ton: Element = { kind: "box", id: "t", type: "IEC_TON", instance: "T1_DB", pins: {} };
+    const num = (op: string) => constant(op) ?? (op === "MW0" ? 650 : undefined);
+    const flow = powerFlow([cmp, ton], (op) => op === "T1_DB.Q", num);
+    expect(flow.out.get("c")).toBe(true);
+    expect(flow.active.has("c")).toBe(true);
+    expect(flow.out.get("t")).toBe(true);
   });
 });

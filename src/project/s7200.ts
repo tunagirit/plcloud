@@ -175,12 +175,19 @@ const SIZE_BYTES: Record<Size, number> = { X: 1, B: 1, W: 2, D: 4 };
 export function addressProblem(a: Address, cpu: Cpu): string | null {
   const end = a.byte + SIZE_BYTES[a.size] - 1;
   const range = (max: number, what: string) => (end > max ? `${formatAddress(a)} is outside ${what}` : null);
+  const s200 = cpu.family === "S7-200";
+  const tia = cpu.family !== "S7-200" && cpu.family !== "S7-300" && cpu.family !== "S7-400";
+  // Memory areas of the S7-200 only, and the numbered timers the S7-1200/1500 don't have.
+  if (!s200 && a.area === "V") return `${formatAddress(a)}: V memory is S7-200 only; on the ${cpu.family} use M (e.g. MW10)`;
+  if (!s200 && a.area === "SM") return `${formatAddress(a)}: special memory (SM) is S7-200 only`;
+  if (tia && (a.area === "T" || a.area === "C"))
+    return `${formatAddress(a)}: the ${cpu.family} has no numbered ${a.area === "T" ? "timers" : "counters"}; use an IEC ${a.area === "T" ? "timer (TON)" : "counter (CTU)"} with an instance such as ${a.area === "T" ? "IEC_Timer_0_DB" : "IEC_Counter_0_DB"}`;
   switch (a.area) {
     case "I":
     case "Q":
       return range(15, `the ${a.area} area (${a.area}0.0 – ${a.area}15.7)`);
     case "M":
-      return range(31, "the M area (M0.0 – M31.7)");
+      return s200 ? range(31, "the M area (M0.0 – M31.7)") : range(1023, "the M area (M0.0 – M1023.7)");
     case "SM":
       return range(549, "the SM area");
     case "V":
@@ -272,6 +279,19 @@ const KEYWORDS = new Set(["TRUE", "FALSE", "NOT", "AND", "OR", "XOR", "MOD"]);
 
 export const SYMBOL_NAME = /^[A-Za-z_][\w]*$/;
 
+/** Members of IEC instances that the program can read. */
+const IEC_MEMBERS: Record<string, string[]> = {
+  IEC_TP: ["Q", "ET"],
+  IEC_TON: ["Q", "ET"],
+  IEC_TOF: ["Q", "ET"],
+  IEC_TONR: ["Q", "ET"],
+  IEC_CTU: ["Q", "CV"],
+  IEC_CTD: ["Q", "CV"],
+  IEC_CTUD: ["QU", "QD", "CV"],
+  IEC_R_TRIG: ["Q"],
+  IEC_F_TRIG: ["Q"],
+};
+
 /**
  * Resolves symbols and addresses for compiling. Collects what the program
  * uses, so it gets declared.
@@ -287,6 +307,10 @@ export class Resolver {
   readonly aliases = new Map<string, string>();
   /** Local variables (TEMP) of the block being rewritten: lower-case name → name. */
   locals = new Map<string, string>();
+  /** IEC timer and counter instances (S7-300 and newer): lower-case name → name and box type. */
+  readonly iec = new Map<string, { name: string; type: string }>();
+  /** SIMATIC timers of the S7-300/400: number → box type (S_ODT, …). */
+  readonly s5 = new Map<number, string>();
 
   constructor(
     symbols: Symbol[],
@@ -321,6 +345,15 @@ export class Resolver {
       return local ? { name: local } : { error: `'${text}' is not in the interface of this block` };
     }
     if (text.includes("#") || KEYWORDS.has(text.toUpperCase())) return null;
+    // IEC_Timer_0_DB.Q, IEC_Counter_0_DB.CV: a member of an IEC instance; the bare name is its Q.
+    const dot = text.lastIndexOf(".");
+    const inst = this.iec.get((dot > 0 && !/^\d/.test(text.slice(dot + 1)) ? text.slice(0, dot) : text).replace(/"/g, "").toLowerCase());
+    if (inst) {
+      const member = dot > 0 ? text.slice(dot + 1).toUpperCase() : inst.type === "IEC_CTUD" ? "QU" : "Q";
+      const members = IEC_MEMBERS[inst.type] ?? ["Q"];
+      if (!members.includes(member)) return { error: `'${text}': ${inst.name} has ${members.map((m) => `.${m}`).join(", ")}` };
+      return { name: `${inst.name}.${member}` };
+    }
     // T37.ET, C0.CV, Delay.Q: a member of a timer or counter.
     const member = /^(.+)\.(ET|CV|Q)$/i.exec(text);
     const whole = member ? member[1] : text;
@@ -552,6 +585,122 @@ VAR
     md : BOOL;
 END_VAR
 ${body}    RES := FALSE;
+END_FUNCTION_BLOCK
+`;
+}
+
+// ─── S7-300/400 SIMATIC timers and the IEC TONR ─────────────────────────────
+
+/** Type of a SIMATIC timer (`S_ODT` → `_ldS5_S_ODT`). */
+export function s5Type(kind: string): string {
+  return `${P}S5_${kind}`;
+}
+
+/**
+ * A SIMATIC timer: S starts it, TV is the time, R resets it. ET is the time
+ * that has run, in 10 ms steps (as INT, so comparisons can use it).
+ */
+export function s5Source(kind: string): string {
+  const head = `FUNCTION_BLOCK ${s5Type(kind)}
+VAR_INPUT
+    S : BOOL;
+    TV : TIME;
+    R : BOOL;
+END_VAR
+VAR_OUTPUT
+    Q : BOOL;
+    ET : INT;
+END_VAR
+VAR
+`;
+  const et = (t: string) => `    ET := DINT_TO_INT(TIME_TO_DINT(${t}.ET) / 10);\n`;
+  switch (kind) {
+    case "S_PULSE":
+      return `${head}    t : TON;
+END_VAR
+    t(IN := S AND NOT R, PT := TV);
+    Q := S AND NOT R AND NOT t.Q;
+${et("t")}END_FUNCTION_BLOCK
+`;
+    case "S_PEXT":
+      return `${head}    t : TP;
+END_VAR
+    IF R THEN
+        t(IN := FALSE, PT := T#0MS);
+    ELSE
+        t(IN := S, PT := TV);
+    END_IF;
+    Q := t.Q AND NOT R;
+${et("t")}END_FUNCTION_BLOCK
+`;
+    case "S_ODTS":
+      return `${head}    t : TON;
+    run : BOOL;
+    prev : BOOL;
+END_VAR
+    IF S AND NOT prev THEN run := TRUE; END_IF;
+    prev := S;
+    IF R THEN run := FALSE; END_IF;
+    t(IN := run, PT := TV);
+    Q := t.Q;
+${et("t")}END_FUNCTION_BLOCK
+`;
+    case "S_OFFDT":
+      return `${head}    t : TOF;
+END_VAR
+    IF R THEN
+        t(IN := FALSE, PT := T#0MS);
+    ELSE
+        t(IN := S, PT := TV);
+    END_IF;
+    Q := t.Q AND NOT R;
+${et("t")}END_FUNCTION_BLOCK
+`;
+    default:
+      return `${head}    t : TON;
+END_VAR
+    t(IN := S AND NOT R, PT := TV);
+    Q := t.Q;
+${et("t")}END_FUNCTION_BLOCK
+`;
+  }
+}
+
+/** The IEC time accumulator of the S7-1200/1500 (TONR). */
+export const IEC_TONR_TYPE = `${P}IEC_TONR`;
+
+export function iecTonrSource(): string {
+  return `FUNCTION_BLOCK ${IEC_TONR_TYPE}
+VAR_INPUT
+    IN : BOOL;
+    R : BOOL;
+    PT : TIME;
+END_VAR
+VAR_OUTPUT
+    Q : BOOL;
+    ET : TIME;
+END_VAR
+VAR
+    t : TON;
+    base : TIME;
+    held : TIME;
+    prev : BOOL;
+END_VAR
+    IF R THEN
+        base := T#0MS;
+        held := T#0MS;
+        t(IN := FALSE, PT := T#0MS);
+    END_IF;
+    IF prev AND NOT IN THEN
+        base := base + held;
+        held := T#0MS;
+    END_IF;
+    t(IN := IN AND NOT R, PT := T#24D);
+    IF IN AND NOT R THEN held := t.ET; END_IF;
+    prev := IN AND NOT R;
+    ET := base + held;
+    IF ET > PT THEN ET := PT; END_IF;
+    Q := ET >= PT;
 END_FUNCTION_BLOCK
 `;
 }

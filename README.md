@@ -52,11 +52,11 @@ PLCloud is a **Renstek** product, designed and developed by Renstek alone. It gr
 - [x] 🪜 Ladder: contacts and coils with drag and drop, series and parallel branches
 - [x] 🧪 PLCloudSim window: download, RUN/STOP, inputs and outputs
 - [x] 🖥️ Desktop app (beta)
-- [ ] ⏱️ Timers (TON, TOF, TP)
-- [ ] 🔢 Counters (CTU, CTD, CTUD)
-- [ ] 💡 Live power flow in the editor
-- [ ] 🏷️ Symbol table: names for addresses
-- [ ] ➗ Compare, move and math boxes
+- [x] ⏱️ Timers: S7-200 (TON, TONR, TOF), S5 timers (S7-300/400), IEC timers (TP, TON, TOF, TONR)
+- [x] 🔢 Counters (CTU, CTD, CTUD)
+- [x] 💡 Live power flow in the editor
+- [x] 🏷️ PLC tag table: names for addresses (S7-300 and newer)
+- [x] ➗ All basic instructions, with a different set per CPU family
 - [ ] 📊 Status chart: watch and force values
 - [ ] 🧩 FBD and Structured Text editors
 - [ ] 🔌 Connection to real PLCs
@@ -92,11 +92,11 @@ PLCloud bir **Renstek** ürünüdür; tasarımı ve geliştirmesi yalnızca Rens
 - [x] 🪜 Ladder: sürükle-bırak kontak ve bobinler, seri ve paralel kollar
 - [x] 🧪 PLCloudSim penceresi: yükleme, RUN/STOP, girişler ve çıkışlar
 - [x] 🖥️ Masaüstü uygulaması (beta)
-- [ ] ⏱️ Zamanlayıcılar (TON, TOF, TP)
-- [ ] 🔢 Sayıcılar (CTU, CTD, CTUD)
-- [ ] 💡 Editörde canlı akış gösterimi
-- [ ] 🏷️ Sembol tablosu: adreslere isim verme
-- [ ] ➗ Karşılaştırma, taşıma ve matematik kutuları
+- [x] ⏱️ Zamanlayıcılar: S7-200 (TON, TONR, TOF), S5 zamanlayıcılar (S7-300/400), IEC zamanlayıcılar (TP, TON, TOF, TONR)
+- [x] 🔢 Sayıcılar (CTU, CTD, CTUD)
+- [x] 💡 Editörde canlı akış gösterimi
+- [x] 🏷️ PLC değişken tablosu: adreslere isim verme (S7-300 ve üstü)
+- [x] ➗ Tüm temel komutlar, her CPU ailesine göre farklı set
 - [ ] 📊 Durum tablosu: değerleri izleme ve zorlama
 - [ ] 🧩 FBD ve Structured Text editörleri
 - [ ] 🔌 Gerçek PLC'lere bağlantı
@@ -105,9 +105,9 @@ PLCloud bir **Renstek** ürünüdür; tasarımı ve geliştirmesi yalnızca Rens
 
 <div align="center">
 
-<sub>SIMATIC, STEP 7 and S7-200 are registered trademarks of Siemens AG. PLCloud is an independent Renstek product and is not affiliated with, endorsed by, or sponsored by Siemens AG.</sub>
+<sub>SIMATIC, STEP 7, S7-200, S7-300, S7-400, S7-1200 and S7-1500 are registered trademarks of Siemens AG. PLCloud is an independent Renstek product and is not affiliated with, endorsed by, or sponsored by Siemens AG.</sub>
 
-<sub>SIMATIC, STEP 7 ve S7-200, Siemens AG'nin tescilli markalarıdır. PLCloud bağımsız bir Renstek ürünüdür; Siemens AG ile bağlantılı değildir ve Siemens AG tarafından onaylanmamıştır.</sub>
+<sub>SIMATIC, STEP 7, S7-200, S7-300, S7-400, S7-1200 ve S7-1500, Siemens AG'nin tescilli markalarıdır. PLCloud bağımsız bir Renstek ürünüdür; Siemens AG ile bağlantılı değildir ve Siemens AG tarafından onaylanmamıştır.</sub>
 
 **© Renstek**
 

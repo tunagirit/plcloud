@@ -84,7 +84,7 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
           problems.push({ at, message: "edge detection needs memory, which a function doesn't have: use a function block" });
       } else if (e.kind === "box") {
         const def = boxDef(e.type, context.library);
-        if (hasInstance(def) && !def.op) decls.instance(e.instance, def.title, at);
+        if (hasInstance(def) && !def.op) decls.instance(e.instance, def.stType ?? def.title, at);
         if (def.op?.operand && !e.instance.trim()) problems.push({ at, message: `${def.title}: operand missing` });
         if (def.kind === "call" && !def.user) problems.push({ at, message: `unknown block '${e.type}'` });
         if (def.kind === "op" || def.kind === "cmp") {
@@ -96,8 +96,33 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
     });
   });
 
+  // Jump labels: number of each label, by lower-case name.
+  const labels = new Map<string, number>();
+  program.networks.forEach((n, ni) => {
+    const label = n.label?.trim();
+    if (!label) return;
+    if (!IDENT.test(label)) problems.push({ at: { kind: "network", network: ni }, message: `invalid label '${label}'` });
+    else if (labels.has(label.toLowerCase())) problems.push({ at: { kind: "network", network: ni }, message: `label '${label}' is used twice` });
+    else labels.set(label.toLowerCase(), labels.size + 1);
+  });
+  const labelNetwork = new Map<string, number>();
+  program.networks.forEach((n, ni) => n.label?.trim() && labelNetwork.set(n.label.trim().toLowerCase(), ni));
+  let jumps = false;
+  program.networks.forEach((network, ni) =>
+    walk(network.elements, (e) => {
+      if (e.kind !== "coil" || (e.type !== "jmp" && e.type !== "jmpn")) return;
+      const at: Location = { kind: "element", network: ni, id: e.id };
+      const target = labelNetwork.get(e.operand.trim().toLowerCase());
+      if (!e.operand.trim()) return;
+      if (target === undefined) problems.push({ at, message: `there is no label '${e.operand.trim()}'` });
+      else if (target <= ni) problems.push({ at, message: `jump back to '${e.operand.trim()}': only forward jumps` });
+      else jumps = true;
+    }),
+  );
+
   // Body first, to know how many temporaries and edge memories it needs.
   const body = new Writer();
+  if (jumps) body.line({ kind: "program" }, `    ${JUMP} := 0;`);
   let temps = 0;
   let memories = 0;
 
@@ -106,6 +131,10 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
     let temp = 0;
     const title = sanitizeComment(network.title);
     body.line(netAt, `    (* Network ${ni + 1}${title ? `: ${title}` : ""} *)`);
+    const label = labels.get(network.label?.trim().toLowerCase() ?? "");
+    if (jumps && label !== undefined) body.line(netAt, `    IF ${JUMP} = ${label} THEN ${JUMP} := 0; END_IF;`);
+    // While a jump is pending, the networks up to its label don't run.
+    if (jumps) body.line(netAt, `    IF ${JUMP} = 0 THEN`);
     const comment = sanitizeComment(network.comment);
     if (comment) body.line(netAt, `    (* ${comment} *)`);
 
@@ -155,6 +184,20 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
           // The coil changes memory that the power flow may read.
           const p = used ? stable(power, at) : power;
           const target = { text: e.operand.trim(), id: e.id };
+          if (e.type === "jmp" || e.type === "jmpn") {
+            const k = labels.get(e.operand.trim().toLowerCase());
+            if (k !== undefined) body.line(at, `    IF ${e.type === "jmpn" ? "NOT " : ""}`, ...wrap(p), ` THEN ${JUMP} := ${k}; END_IF;`);
+            return p;
+          }
+          if (e.type === "pedge" || e.type === "nedge") {
+            memories++;
+            const m = `${GENERATED_PREFIX}M${memories}`;
+            const q = stable(p, at);
+            const edge = e.type === "pedge" ? and(q, not(text(m))) : and(not(q), text(m));
+            body.line(at, "    ", target, " := ", ...edge.parts, ";");
+            body.line(at, `    ${m} := `, ...q.parts, ";");
+            return q;
+          }
           if (e.type === "out") body.line(at, "    ", target, " := ", ...p.parts, ";");
           else if (e.type === "neg") body.line(at, "    ", target, " := NOT ", ...p.parts, ";");
           else
@@ -179,7 +222,8 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
     const box = (e: Box, power: Expr, at: Location, used: boolean): Expr => {
       const def = boxDef(e.type, context.library);
       if (def.kind === "cmp") {
-        const args = { IN1: operandText(e.pins.IN1 ?? ""), IN2: operandText(e.pins.IN2 ?? "") };
+        const args: Record<string, string> = {};
+        for (const pin of def.inputs) args[pin] = operandText(e.pins[pin] ?? "");
         const text = def.op?.expr ? def.op.expr(args) : `${args.IN1} ${def.operator} ${args.IN2}`;
         return and(power, { parts: [{ text: "(" }, { text, id: e.id }, { text: ")" }], prec: "atom", stable: false });
       }
@@ -233,12 +277,17 @@ export function compileLadder(program: LadderProgram, context: CompileContext = 
     };
 
     series(network.elements, TRUE, false);
+    if (jumps) body.line(netAt, "    END_IF;");
     body.line(netAt, "");
   });
 
   const name = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${GENERATED_PREFIX}${prefix}${i + 1}`);
-  return render(program, decls, body, problems, { vars: name("M", memories), temps: name("T", temps) });
+  return render(program, decls, body, problems, { vars: name("M", memories), temps: name("T", temps), ints: jumps ? [JUMP] : [] });
 }
+
+/** The label a jump goes to (0: none). */
+const JUMP = `${GENERATED_PREFIX}J`;
+const IDENT = /^[A-Za-z_]\w*$/;
 
 function text(t: string): Expr {
   return { parts: [{ text: t }], prec: "atom", stable: false };

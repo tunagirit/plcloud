@@ -12,7 +12,12 @@ import type { Element, Network } from "../ladder/model";
 
 export type Target = { mode: "insert"; path: SeriesPath; index: number } | { mode: "below"; id: string };
 
-type Kind = "contact" | "coil";
+export type Kind = "contact" | "coil";
+
+/** Boxes go where contacts go: in the power flow before the coils. */
+export function kindOf(e: Element): Kind {
+  return e.kind === "coil" ? "coil" : "contact";
+}
 
 /** A coil, or a parallel whose branches are all coils. */
 export function isOutput(e: Element): boolean {
@@ -33,7 +38,7 @@ export function canPlace(network: Network, target: Target, kind: Kind, moving?: 
     if (target.id === moving) return false;
     const at = locate(network, target.id);
     if (!at || at.element.kind === "parallel") return false;
-    return at.element.kind === kind;
+    return kindOf(at.element) === kind;
   }
   const series = seriesAt(network, target.path);
   if (!series) return false;

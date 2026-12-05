@@ -31,6 +31,9 @@ import { type ProjectProblem, compileProject, displayValues, graphicalProblems, 
 import { PROJECT_EXAMPLES } from "./project/examples";
 import { PROJECT_EXTENSION, type Project, createBlock, cpu as cpuOfProject, newProject, parseProject, serializeProject } from "./project/model";
 import { channels, hiddenName, normalizeAddress, parseAddress } from "./project/s7200";
+import { famOf } from "./project/instructions";
+import { TagTable } from "./shell/TagTable";
+import { constant } from "./ladder/power";
 import { useProject } from "./project/useProject";
 import { Simulator } from "./project/Simulator";
 import { LadEditor, type Instruction } from "./lad/LadEditor";
@@ -354,14 +357,66 @@ export function App() {
       addLog(`${operand} = ${value ? 1 : 0}`);
     });
   };
-  const lookup = useCallback(
+  const valueAt = useCallback(
     (operand: string) => {
-      const key = operand.trim();
-      const v = shown[key] ?? shown[normalizeAddress(key) ?? ""];
-      return v ? v.value === true : undefined;
+      const key = operand.trim().replace(/"/g, "");
+      return shown[key] ?? shown[normalizeAddress(key) ?? ""];
     },
     [shown],
   );
+  const lookup = useCallback((operand: string) => {
+    const v = valueAt(operand);
+    return v ? v.value === true : undefined;
+  }, [valueAt]);
+  const num = useCallback((operand: string) => {
+    const c = constant(operand);
+    if (c !== undefined) return c;
+    const v = valueAt(operand);
+    if (!v) return undefined;
+    return typeof v.value === "number" ? v.value : typeof v.value === "boolean" ? Number(v.value) : undefined;
+  }, [valueAt]);
+  const valueText = useCallback((operand: string) => {
+    const v = valueAt(operand);
+    if (!v || v.value === null) return undefined;
+    if (typeof v.value === "boolean") return v.value ? "TRUE" : "FALSE";
+    if (v.type === "TIME" && typeof v.value === "number") return `T#${v.value}MS`;
+    return String(v.value);
+  }, [valueAt]);
+  const fam = famOf(theCpu.family);
+  /** S7-300 and newer: the other half of an operand, "Tag" ↔ %address. */
+  const tagLine = useMemo(() => {
+    if (fam === "200") return undefined;
+    const byName = new Map<string, string>();
+    const byAddress = new Map<string, string>();
+    for (const sym of project.symbols) {
+      const a = normalizeAddress(sym.address);
+      if (!a || !sym.name.trim()) continue;
+      byName.set(sym.name.trim().toLowerCase(), a);
+      if (!byAddress.has(a)) byAddress.set(a, sym.name.trim());
+    }
+    return (operand: string) => {
+      const text = operand.trim();
+      if (!text) return undefined;
+      const a = normalizeAddress(text);
+      if (a) return byAddress.has(a) ? `"${byAddress.get(a)}"` : undefined;
+      const address = byName.get(text.replace(/"/g, "").toLowerCase());
+      return address ? `%${address}` : undefined;
+    };
+  }, [fam, project.symbols]);
+  /** S7-300 and newer: an address typed in an operand becomes a tag (Tag_1). */
+  const onAddress = (text: string): string | undefined => {
+    if (fam === "200") return undefined;
+    const a = normalizeAddress(text);
+    if (!a || /^[TC]\d/.test(a)) return undefined;
+    const existing = project.symbols.find((sym) => normalizeAddress(sym.address) === a && sym.name.trim());
+    if (existing) return `"${existing.name.trim()}"`;
+    const names = new Set(project.symbols.map((sym) => sym.name.trim().toLowerCase()));
+    let k = 1;
+    while (names.has(`tag_${k}`)) k++;
+    const name = `Tag_${k}`;
+    ps.update((p) => ({ ...p, symbols: [...p.symbols, { name, address: a, comment: "" }] }));
+    return `"${name}"`;
+  };
 
   // ─── Files ──────────────────────────────────────────────────────────────
 
@@ -509,6 +564,7 @@ export function App() {
     if (item === "main") openEditor("main");
     else if (item === "config" || item === "devices" || item === "plc") openEditor("device");
     else if (item === "blocks") setBlocksOpen((o) => !o);
+    else if (item === "tags") openEditor("tags");
   }
   function findInProject(text: string) {
     const what = text.trim().toUpperCase();
@@ -561,7 +617,7 @@ export function App() {
   const panelShown = target === "app" && showSim;
   const columns = `22px ${treeOpen ? `${layout.tree}px 5px ` : ""}minmax(0, 1fr) ${panelShown ? "auto " : ""}5px ${layout.cards}px 26px`;
   const lastLog = log[log.length - 1];
-  const editorName = (id: EditorId) => (id === "main" ? "Main [OB1]" : `PLC_1 [${theCpu.name}]`);
+  const editorName = (id: EditorId) => (id === "main" ? "Main [OB1]" : id === "tags" ? t.plcTags : `PLC_1 [${theCpu.name}]`);
 
   const tools = [
     [
@@ -705,6 +761,7 @@ export function App() {
               onOpen={openItem}
               blocksOpen={blocksOpen}
               onToggleBlocks={() => setBlocksOpen((o) => !o)}
+              showTags={fam !== "200"}
             />
             <div className="pv-subtitle">▾ {t.detailsView}</div>
             <DetailsView t={t} item={selected} cpu={theCpu} networks={block.language === "ladder" ? block.program.networks : []} />
@@ -726,7 +783,7 @@ export function App() {
                   ) : (
                     <>
                       {" "}
-                      <span className="crumb-sep">▸</span> {t.deviceConfig}
+                      <span className="crumb-sep">▸</span> {active === "tags" ? `${t.plcTags} ▸ ${t.defaultTagTable}` : t.deviceConfig}
                     </>
                   )}
                 </span>
@@ -745,8 +802,20 @@ export function App() {
                 onUndo={() => ps.undo(block.id)}
                 onRedo={() => ps.redo(block.id)}
                 monitor={monitorOn ? lookup : undefined}
+                fam={fam}
+                num={monitorOn ? num : undefined}
+                valueText={monitorOn ? valueText : undefined}
+                tagLine={tagLine}
+                onAddress={fam === "200" ? undefined : onAddress}
                 valueOf={connected && loaded ? lookup : undefined}
                 onModify={connected && loaded ? modify : undefined}
+              />
+            )}
+            {active === "tags" && (
+              <TagTable
+                t={t}
+                symbols={project.symbols}
+                onChange={(symbols) => ps.update((p) => ({ ...p, symbols }))}
               />
             )}
             {active === "device" && (
@@ -849,7 +918,7 @@ export function App() {
             {taskTab === "instructions" && (
               <>
                 <div className="pv-section">▾ {t.basicInstructions}</div>
-                <InstructionList t={t} onInsert={(item) => {
+                <InstructionList t={t} fam={fam} lang={lang} onInsert={(item) => {
                   openEditor("main");
                   setInsert({ item, seq: Date.now() });
                 }} />
