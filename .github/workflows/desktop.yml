@@ -90,6 +90,9 @@ jobs:
             ⚠️ **Beta — PLCloud by Renstek.**
 
             New in this version:
+            - 🛠️ Rung rules: nothing can be placed after a coil (or after END, RET, WDR and the S7-200's TON/CTU boxes); more outputs go one below the other, in parallel. Double-clicking a coil adds it below the last output. Existing projects show an error where something follows a coil.
+
+            Since v0.0.4:
             - 📂 All "Basic instructions" folders: general, bit logic, timers, counters, comparators, math, move, conversion, program control, word logic, shift and rotate
             - 🧩 Different instruction sets per CPU family: S7-200 (TON/T37, CTU/C0, V memory), S7-300/400 (S5 timers S_ODT, S_PEXT …, jumps), S7-1200/1500 (IEC timers and counters with instances, MIN/MAX/LIMIT, SCALE_X/NORM_X, SEL/MUX …); instructions a CPU lacks are greyed out
             - 🏷️ S7-300 and newer: PLC tag table; addresses typed into the program become tags ("Tag_1" / %I0.0)
@@ -101,6 +104,9 @@ jobs:
             ⚠️ **Beta — Renstek ürünü PLCloud.**
 
             Bu sürümde yeni:
+            - 🛠️ Rung kuralları: bobinin (ve END, RET, WDR ile S7-200'ün TON/CTU kutularının) arkasına hiçbir şey konamaz; diğer çıkışlar alt alta, paralel eklenir. Bobine çift tıklayınca son çıkışın altına eklenir. Eski projelerde bobinden sonra gelen eleman hata olarak gösterilir.
+
+            v0.0.4'ten beri:
             - 📂 Tüm "Temel komutlar" klasörleri: genel, bit mantığı, zamanlayıcılar, sayıcılar, karşılaştırma, matematik, taşıma, dönüştürme, program kontrol, kelime mantığı, kaydırma ve döndürme
             - 🧩 CPU ailesine göre farklı komut setleri: S7-200 (TON/T37, CTU/C0, V bellek), S7-300/400 (S5 zamanlayıcılar S_ODT, S_PEXT …, atlamalar), S7-1200/1500 (instance'lı IEC zamanlayıcı ve sayıcılar, MIN/MAX/LIMIT, SCALE_X/NORM_X, SEL/MUX …); CPU'da olmayan komutlar soluk görünür
             - 🏷️ S7-300 ve üstü: PLC değişken tablosu; programa yazılan adresler değişken olur ("Tag_1" / %I0.0)

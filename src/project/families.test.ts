@@ -189,3 +189,15 @@ describe("S7-200", () => {
     expect(problems(project("224 DC/DC/DC", [net([no("I0.0"), box("IEC_TON", { PT: "T#1S" }, "IEC_Timer_0_DB")])])).join()).toMatch(/not available on the S7-200/);
   });
 });
+
+describe("rung order", () => {
+  it("reports anything after a coil, an END or an S7-200 timer", () => {
+    const after = (elements: Element[], cpu = "224 DC/DC/DC") => problems(project(cpu, [net(elements)])).join();
+    expect(after([no("I0.0"), coil("Q0.0"), coil("Q0.1")])).toMatch(/nothing may follow a coil/);
+    expect(after([no("I0.0"), coil("Q0.0"), no("I0.1")])).toMatch(/nothing may follow a coil/);
+    expect(after([no("I0.0"), box("TON", { PT: "10" }, "T37"), coil("Q0.0")])).toMatch(/nothing may follow TON/);
+    expect(after([no("I0.0"), box("IEC_TON", { PT: "T#1S" }, "IEC_Timer_0_DB"), coil("Q0.0")], S1200)).toBe("");
+    const outputs: Element = { kind: "parallel", id: newId(), branches: [[coil("Q0.0")], [no("I0.1")]] };
+    expect(after([no("I0.0"), outputs])).toMatch(/every branch/);
+  });
+});

@@ -14,7 +14,8 @@ import { compileFbd } from "../fbd/compile";
 import { type FbdBlock, type FbdProgram, fbdDef, walkNetwork } from "../fbd/model";
 import { compileLadder } from "../ladder/compile";
 import { type StlHost, compileStl, stlTimers } from "../stl/compile";
-import { IEC_COUNTERS, IEC_TIMERS, type LadderProgram, S5_TIMERS, boxDef, walk } from "../ladder/model";
+import { type Element, IEC_COUNTERS, IEC_TIMERS, type LadderProgram, S5_TIMERS, boxDef, walk } from "../ladder/model";
+import { endsRung } from "../lad/place";
 import { FAM_NAME, type Fam, available, famOf, familiesOf } from "./instructions";
 import type { Diagnostic, TagValue } from "../sim/types";
 import { type BlockKind, type Project, type ProjectBlock, blockName, cpu } from "./model";
@@ -310,6 +311,30 @@ function collectInstances(program: LadderProgram, r: Resolver, fam: Fam, add: Ad
   );
 }
 
+/**
+ * Nothing may follow a coil or a box that ends the rung (END, the S7-200's
+ * TON, …); several outputs go in parallel, at the end of the rung.
+ */
+function rungOrder(series: Element[], fam: Fam, add: (id: string, message: string) => void) {
+  const output = (e: Element): boolean => (e.kind === "parallel" ? e.branches.some((b) => b.some(output)) : endsRung(e, fam));
+  series.forEach((e, i) => {
+    if (e.kind === "parallel") {
+      // A branch with an output makes the parallel an output: every branch needs one.
+      const outputs = e.branches.map((b) => b.some(output));
+      if (outputs.some(Boolean) && !outputs.every(Boolean)) add(e.id, "every branch of a parallel with an output (coil) must end in an output");
+      e.branches.forEach((b) => rungOrder(b, fam, add));
+    }
+    const prev = series.slice(0, i).find(output);
+    if (prev) add(e.id, `nothing may follow ${what(prev)}: put outputs one below the other`);
+  });
+}
+
+function what(e: Element): string {
+  if (e.kind === "coil") return "a coil";
+  if (e.kind === "box") return boxDef(e.type).title;
+  return "the outputs";
+}
+
 /** A time operand: T#5S and S5T#5S as they are, plain numbers in ms. */
 function timeOperand(text: string, at: Location, add: AddProblem): string {
   const t = text.trim();
@@ -451,6 +476,7 @@ function rewriteLadder(
   const copy = JSON.parse(JSON.stringify(program)) as LadderProgram;
   copy.networks.forEach((n, ni) => {
     if (fam === "200" && n.label?.trim()) add({ kind: "network", network: ni }, "jump labels are not available on the S7-200");
+    rungOrder(n.elements, fam, (id, message) => add({ kind: "element", network: ni, id }, message));
     walk(n.elements, (e) => {
       const at: Location = { kind: "element", network: ni, id: e.id };
       if (!available(e, fam)) {

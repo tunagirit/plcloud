@@ -107,8 +107,47 @@ describe("placing contacts and coils", () => {
     const q = coil("Q0.0");
     const n: Network = { ...newNetwork(), elements: [a, q] };
     expect(defaultTarget(n, "contact")).toEqual({ mode: "insert", path: [], index: 1 });
-    expect(defaultTarget(n, "coil")).toEqual({ mode: "insert", path: [], index: 2 });
+    // A second coil goes below the first one, not after it.
+    expect(defaultTarget(n, "coil")).toEqual({ mode: "below", id: q.id });
     expect(defaultTarget(n, "contact", a.id)).toEqual({ mode: "insert", path: [], index: 1 });
     expect(defaultTarget(n, "contact", q.id)).toEqual({ mode: "insert", path: [], index: 1 });
+  });
+
+  it("never puts anything after a coil", () => {
+    const a = contact("I0.0");
+    const q = coil("Q0.0");
+    let n: Network = { ...newNetwork(), elements: [a, q] };
+    // Coil after coil, coil between contact and coil: no.
+    expect(canPlace(n, { mode: "insert", path: [], index: 2 }, "coil")).toBe(false);
+    expect(canPlace(n, { mode: "insert", path: [], index: 1 }, "coil")).toBe(false);
+    // After the contact when the coil moves there itself: yes.
+    expect(canPlace(n, { mode: "insert", path: [], index: 1 }, "coil", q.id)).toBe(true);
+    // Two outputs in parallel; then nothing after them, a third goes below.
+    n = place(n, { mode: "below", id: q.id }, coil("Q0.1"));
+    expect(canPlace(n, { mode: "insert", path: [], index: 2 }, "coil")).toBe(false);
+    expect(canPlace(n, { mode: "insert", path: [], index: 2 }, "contact")).toBe(false);
+    expect(canPlace(n, { mode: "insert", path: [1, 0], index: 1 }, "coil")).toBe(false);
+    const q1 = (n.elements[1] as Extract<Element, { kind: "parallel" }>).branches[1][0];
+    expect(canPlace(n, { mode: "below", id: q1.id }, "coil")).toBe(true);
+    // A coil inside a branch of contacts (the OR) doesn't end the rung there.
+    const b = contact("I0.1");
+    const m: Network = { ...newNetwork(), elements: [{ kind: "parallel", id: "p", branches: [[a], [b]] }, q] };
+    expect(canPlace(m, { mode: "insert", path: [0, 1], index: 1 }, "coil")).toBe(false);
+  });
+
+  it("ends the rung with the S7-200's timers and counters and with END", () => {
+    const a = contact("I0.0");
+    const ton: Element = { kind: "box", id: "t", type: "TON", instance: "T37", pins: { PT: "10" } };
+    const n: Network = { ...newNetwork(), elements: [a, ton] };
+    expect(canPlace(n, { mode: "insert", path: [], index: 2 }, "coil", undefined, "200")).toBe(false);
+    expect(canPlace(n, { mode: "insert", path: [], index: 2 }, "contact", undefined, "200")).toBe(false);
+    // A second timer or a coil below it: yes; a contact below it: no.
+    expect(canPlace(n, { mode: "below", id: "t" }, "contact", undefined, "200", true)).toBe(true);
+    expect(canPlace(n, { mode: "below", id: "t" }, "coil", undefined, "200")).toBe(true);
+    expect(canPlace(n, { mode: "below", id: "t" }, "contact", undefined, "200", false)).toBe(false);
+    // The IEC TON of the S7-1200 has Q: the rung goes on.
+    expect(canPlace(n, { mode: "insert", path: [], index: 2 }, "coil", undefined, "1200")).toBe(true);
+    const end: Element = { kind: "box", id: "e", type: "END", instance: "", pins: {} };
+    expect(canPlace({ ...newNetwork(), elements: [a, end] }, { mode: "insert", path: [], index: 2 }, "coil", undefined, "200")).toBe(false);
   });
 });

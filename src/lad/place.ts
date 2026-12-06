@@ -1,57 +1,96 @@
-// Where a contact or coil may go in a network, and putting it there.
+// Where a contact, box or coil may go in a network, and putting it there.
 //
 // A target is either a place in a series (left or right of an element, or a
 // wire gap) or "below" an element: then the new element becomes a parallel
 // branch of it (an OR for contacts, a second output for coils).
 //
-// Contacts go before the outputs, coils at the end of the network or in
-// parallel with another coil.
+// Some elements end the rung: coils, and boxes without a power output on
+// the left side (END, RET, WDR; the S7-200's numbered timers and counters).
+// Nothing goes after them; several of them go one below the other, in
+// parallel, at the end of the rung.
 
 import { type SeriesPath, addBranch, clone, insert, locate, normalize, remove, seriesAt } from "../ladder/edit";
-import type { Element, Network } from "../ladder/model";
+import { type Element, type Network, boxDef } from "../ladder/model";
 
 export type Target = { mode: "insert"; path: SeriesPath; index: number } | { mode: "below"; id: string };
 
 export type Kind = "contact" | "coil";
+
+/** CPU family as "200" for the S7-200's rules; others alike. */
+type Fam = string | undefined;
 
 /** Boxes go where contacts go: in the power flow before the coils. */
 export function kindOf(e: Element): Kind {
   return e.kind === "coil" ? "coil" : "contact";
 }
 
-/** A coil, or a parallel whose branches are all coils. */
-export function isOutput(e: Element): boolean {
+/** Boxes after which nothing may follow. */
+const END_BOXES = new Set(["END", "RET", "WDR"]);
+
+/** Does a box of this type end the rung on this family? */
+export function boxEnds(type: string, fam?: Fam): boolean {
+  if (END_BOXES.has(type)) return true;
+  const def = boxDef(type);
+  // S7-200 timers and counters (T37, C0) have no power output to go on with.
+  return fam === "200" && def.kind === "fb" && !def.named;
+}
+
+/** Does the element end the rung: a coil, an ending box, or a parallel of them? */
+export function endsRung(e: Element, fam?: Fam): boolean {
   if (e.kind === "coil") return true;
-  return e.kind === "parallel" && e.branches.every((b) => b.length > 0 && b.every(isOutput));
+  if (e.kind === "box") return boxEnds(e.type, fam);
+  if (e.kind === "contact") return false;
+  return e.branches.every((b) => b.length > 0 && b.every((x) => endsRung(x, fam)));
+}
+
+/** A coil, or a parallel whose branches are all outputs. (Kept for callers.) */
+export function isOutput(e: Element, fam?: Fam): boolean {
+  return endsRung(e, fam);
 }
 
 /** Is the series at `path` a branch of an output parallel? */
-function inOutputBranch(network: Network, path: SeriesPath): boolean {
+function inOutputBranch(network: Network, path: SeriesPath, fam: Fam): boolean {
   if (path.length === 0) return false;
   const parent = seriesAt(network, path.slice(0, -2));
   const p = parent?.[path[path.length - 2]];
-  return !!p && isOutput(p);
+  return !!p && endsRung(p, fam);
 }
 
-export function canPlace(network: Network, target: Target, kind: Kind, moving?: string): boolean {
+/** Is the series at `path` (and every series around it) free of anything after it? */
+function atRungEnd(network: Network, path: SeriesPath, moving?: string): boolean {
+  for (let depth = path.length; depth > 0; depth -= 2) {
+    const parent = seriesAt(network, path.slice(0, depth - 2));
+    const index = path[depth - 2];
+    if (!parent || parent.slice(index + 1).some((e) => e.id !== moving)) return false;
+  }
+  return true;
+}
+
+/**
+ * May an element of `kind` go to the target? `ends`: it ends the rung
+ * (coils always; boxes as `boxEnds` says).
+ */
+export function canPlace(network: Network, target: Target, kind: Kind, moving?: string, fam?: Fam, ends = kind === "coil"): boolean {
   if (target.mode === "below") {
     if (target.id === moving) return false;
     const at = locate(network, target.id);
     if (!at || at.element.kind === "parallel") return false;
-    return kindOf(at.element) === kind;
+    // Outputs below outputs at the end of the rung; power flow below power flow.
+    if (endsRung(at.element, fam) !== ends) return false;
+    if (!ends) return !inOutputBranch(network, at.path, fam);
+    return at.series.slice(at.index + 1).every((e) => e.id === moving) && atRungEnd(network, at.path, moving);
   }
   const series = seriesAt(network, target.path);
   if (!series) return false;
-  const before = series.slice(0, target.index);
-  const after = series.slice(target.index);
-  if (kind === "contact") {
-    if (inOutputBranch(network, target.path)) return false;
-    return !before.some(isOutput);
-  }
-  // Coils: at the end of the network, or among other outputs.
-  if (inOutputBranch(network, target.path)) return true;
-  if (target.path.length > 0) return false;
-  return after.every(isOutput);
+  const before = series.slice(0, target.index).filter((e) => e.id !== moving);
+  const after = series.slice(target.index).filter((e) => e.id !== moving);
+  // Nothing after a coil (or another element that ends the rung).
+  if (before.some((e) => endsRung(e, fam))) return false;
+  if (!ends) return !inOutputBranch(network, target.path, fam);
+  // Outputs: last in the rung, or last in a branch of other outputs.
+  if (after.length > 0) return false;
+  if (target.path.length === 0) return true;
+  return inOutputBranch(network, target.path, fam) && atRungEnd(network, target.path, moving);
 }
 
 /**
@@ -92,18 +131,31 @@ export function place(network: Network, target: Target, element: Element): Netwo
 }
 
 /** Where a double-clicked instruction goes: after the selected element, or at the natural place. */
-export function defaultTarget(network: Network, kind: Kind, after?: string): Target {
+export function defaultTarget(network: Network, kind: Kind, after?: string, fam?: Fam, ends = kind === "coil"): Target | null {
   if (after) {
     const at = locate(network, after);
     if (at) {
       const t: Target = { mode: "insert", path: at.path, index: at.index + 1 };
-      if (canPlace(network, t, kind)) return t;
+      if (canPlace(network, t, kind, undefined, fam, ends)) return t;
+      const below: Target = { mode: "below", id: after };
+      if (canPlace(network, below, kind, undefined, fam, ends)) return below;
     }
   }
   const series = network.elements;
-  if (kind === "coil") return { mode: "insert", path: [], index: series.length };
+  if (ends) {
+    const last = series[series.length - 1];
+    if (!last || !endsRung(last, fam)) return { mode: "insert", path: [], index: series.length };
+    // Below the last output: one more output in parallel.
+    let leaf = last;
+    while (leaf.kind === "parallel") {
+      const branch = leaf.branches[leaf.branches.length - 1];
+      leaf = branch[branch.length - 1];
+    }
+    const t: Target = { mode: "below", id: leaf.id };
+    return canPlace(network, t, kind, undefined, fam, ends) ? t : null;
+  }
   let i = series.length;
-  while (i > 0 && isOutput(series[i - 1])) i--;
+  while (i > 0 && endsRung(series[i - 1], fam)) i--;
   return { mode: "insert", path: [], index: i };
 }
 

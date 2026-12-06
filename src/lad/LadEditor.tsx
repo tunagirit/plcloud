@@ -12,7 +12,7 @@ import { BOX_BODY, BOX_SIDE, BOX_W, CONTACT_W, GAP, PIN_ROW, type PlacedElement,
 import { type Box, type Element, type LadderProgram, type Network, boxDef, hasInstance, newNetwork } from "../ladder/model";
 import { type Lookup, type NumLookup, powerFlow, wirePowered } from "../ladder/power";
 import { type Fam, type Instruction, FREE_CONTACTS, boxDisplay, createElement, usedInstances, wantsOperand } from "../project/instructions";
-import { type Target, canPlace, defaultTarget, kindOf, place, removeElement } from "./place";
+import { type Target, boxEnds, canPlace, defaultTarget, endsRung, kindOf, place, removeElement } from "./place";
 
 export type { Instruction };
 
@@ -33,6 +33,8 @@ export const endDrag = () => {
 
 /** Where an instruction may go: boxes like contacts; labels and branches are special. */
 const insKind = (item: Instruction) => (item.kind === "coil" ? "coil" : "contact");
+/** Does a new instruction end the rung (coils, END, the S7-200's TON …)? */
+const insEnds = (item: Instruction, fam: Fam) => item.kind === "coil" || (item.kind === "box" && boxEnds(item.type, fam));
 
 /** A free jump label name: LABEL1, LABEL2, … */
 function freeLabel(program: LadderProgram): string {
@@ -131,7 +133,8 @@ export function LadEditor(p: LadEditorProps) {
       return;
     }
     const element = createElement(r.item, usedInstances(program.networks))!;
-    const target = defaultTarget(network, insKind(r.item), sel.id ?? undefined);
+    const target = defaultTarget(network, insKind(r.item), sel.id ?? undefined, p.fam, insEnds(r.item, p.fam));
+    if (!target) return;
     setNetwork(net, place(network, target, element));
     setSel({ net, id: element.id });
     setFocus(wantsOperand(element) ? element.id : null);
@@ -317,11 +320,12 @@ function NetworkView(p: NetworkViewProps) {
     if (d.kind === "new" && d.item.kind === "label") return { target: { mode: "insert", path: [], index: 0 }, x: 26, y: WIRE_Y };
     const branch = d.kind === "new" && d.item.kind === "branch";
     const kind = d.kind === "new" ? insKind(d.item) : kindOf(d.element);
+    const ends = d.kind === "new" ? insEnds(d.item, fam) : endsRung(d.element, fam);
     const moving = d.kind === "move" && d.net === index ? d.element.id : undefined;
     const ok = (s: Spot) => {
       // A branch only opens below a contact or box.
       if (branch) return s.target.mode === "below" && kindOf(locate(network, s.target.id)!.element) === "contact" ? s : null;
-      return canPlace(network, s.target, kind, moving) ? s : null;
+      return canPlace(network, s.target, kind, moving, fam, ends) ? s : null;
     };
     if (empty) return branch ? null : { target: { mode: "insert", path: [], index: 0 }, x: 60, y: WIRE_Y };
 
