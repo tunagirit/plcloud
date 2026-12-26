@@ -10,7 +10,12 @@ fn candidates() -> Vec<PathBuf> {
     let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
     if cfg!(target_os = "windows") {
         // NSIS (per user), then MSI and NSIS (per machine).
-        for (var, sub) in [("LOCALAPPDATA", "PLCloudSim"), ("LOCALAPPDATA", "Programs\\PLCloudSim"), ("ProgramFiles", "PLCloudSim"), ("ProgramFiles(x86)", "PLCloudSim")] {
+        for (var, sub) in [
+            ("LOCALAPPDATA", "PLCloudSim"),
+            ("LOCALAPPDATA", "Programs\\PLCloudSim"),
+            ("ProgramFiles", "PLCloudSim"),
+            ("ProgramFiles(x86)", "PLCloudSim"),
+        ] {
             if let Some(base) = env(var) {
                 list.push(base.join(sub).join("PLCloudSim.exe"));
             }
@@ -43,7 +48,11 @@ fn candidates() -> Vec<PathBuf> {
                         .flatten()
                         .map(|e| e.path())
                         .filter(|p| {
-                            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+                            let name = p
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("")
+                                .to_ascii_lowercase();
                             name.starts_with("plcloudsim") && name.ends_with(".appimage")
                         })
                         .collect();
@@ -64,7 +73,11 @@ fn start(path: &Path) -> bool {
     } else {
         Command::new(path)
     };
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok()
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .is_ok()
 }
 
 /// Whether PLCloudSim is installed where PLCloud can find it.
@@ -100,7 +113,9 @@ pub fn sim_app_launch() -> bool {
 /// Opens a page of the PLCloud project in the browser.
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
-    if !url.starts_with("https://github.com/tunagirit/") && !url.starts_with("https://tunagirit.github.io/") {
+    if !url.starts_with("https://github.com/tunagirit/")
+        && !url.starts_with("https://tunagirit.github.io/")
+    {
         return Err("not allowed".into());
     }
     let mut cmd = if cfg!(target_os = "windows") {
@@ -116,5 +131,10 @@ pub fn open_url(url: String) -> Result<(), String> {
         c.arg(&url);
         c
     };
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| e.to_string())
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
