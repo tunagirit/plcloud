@@ -89,7 +89,9 @@ jobs:
           releaseBody: |
             ⚠️ **Beta — PLCloud by Renstek.**
 
-            New in this version:
+            New in this version: the app icon now has the same rounded shape as every Renstek app.
+
+            Since v0.4.0:
             - 🧪 PLCloudSim is now a desktop app of its own, and PLCloud no longer has a simulator built in. Press *Start simulation* or *Download*: PLCloud opens the installed PLCloudSim app and connects to it on this computer. If it isn't installed, PLCloud says so and links to the download (<https://github.com/tunagirit/plcloudsim/releases/latest>, v0.3.0 or newer).
             - 📋 *Installed software* on the start page shows whether PLCloudSim is installed, with buttons to open or download it.
             - 🖱️ Fixed: drag and drop of instructions works in the desktop app.
@@ -102,7 +104,9 @@ jobs:
 
             ⚠️ **Beta — Renstek ürünü PLCloud.**
 
-            Bu sürümde yeni:
+            Bu sürümde yeni: uygulama simgesi bütün Renstek uygulamalarıyla aynı yuvarlak köşeli biçimde.
+
+            v0.4.0'dan beri:
             - 🧪 PLCloudSim artık ayrı bir masaüstü uygulaması; PLCloud'un içinde simülatör yok. *Simülasyonu başlat*'a ya da *Cihaza yükle*'ye basın: PLCloud yüklü PLCloudSim uygulamasını açar ve bu bilgisayarda ona bağlanır. Yüklü değilse PLCloud bunu söyler ve indirme sayfasını gösterir (<https://github.com/tunagirit/plcloudsim/releases/latest>, v0.3.0 veya üstü).
             - 📋 Başlangıç sayfasındaki *Yüklü yazılımlar*, PLCloudSim'in yüklü olup olmadığını gösterir; açma ya da indirme düğmesiyle.
             - 🖱️ Düzeltildi: masaüstü uygulamasında komutları sürükle-bırak çalışıyor.
