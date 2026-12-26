@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.4.0",
   "description": "Web-based PLC engineering platform",
-  "license": "AGPL-3.0-only",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "sim": "node scripts/build-sim.mjs",
