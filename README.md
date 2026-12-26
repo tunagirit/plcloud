@@ -36,7 +36,7 @@ PLCloud is a **Renstek** product, designed and developed by Renstek alone. It gr
 - 🧭 **Portal:** existing projects, a step-by-step new-project wizard and 10 ready-made example projects
 - 🗂️ **Hardware catalog:** S7-200, S7-1200, S7-1500, ET 200SP, S7-300 and S7-400 CPUs with their I/O and memory
 - 🪜 **Ladder editor:** NO / NC / NOT / P / N contacts, output, set and reset coils; drop right or left to add in series, drop below to make a parallel branch
-- 🧪 **Test on a virtual PLC:** PLCloudSim opens in its own window with RUN/STOP, input switches and output LEDs
+- 🧪 **Test on a virtual PLC:** PLCloudSim opens in its own window with RUN/STOP, input switches and output LEDs (on the desktop: the PLCloudSim app, which PLCloud starts for you)
 - 🖥️ **Desktop app** for Windows, macOS and Linux
 - 🌍 English and Turkish
 
@@ -51,6 +51,7 @@ PLCloud is a **Renstek** product, designed and developed by Renstek alone. It gr
 - [x] 🗂️ Hardware catalog
 - [x] 🪜 Ladder: contacts and coils with drag and drop, series and parallel branches
 - [x] 🧪 PLCloudSim window: download, RUN/STOP, inputs and outputs
+- [x] 🖥️ Desktop: PLCloud starts the installed PLCloudSim app and connects to it
 - [x] 🖥️ Desktop app (beta)
 - [x] ⏱️ Timers: S7-200 (TON, TONR, TOF), S5 timers (S7-300/400), IEC timers (TP, TON, TOF, TONR)
 - [x] 🔢 Counters (CTU, CTD, CTUD)
@@ -76,7 +77,7 @@ PLCloud bir **Renstek** ürünüdür; tasarımı ve geliştirmesi yalnızca Rens
 - 🧭 **Portal:** mevcut projeler, adım adım yeni proje sihirbazı ve 10 hazır örnek proje
 - 🗂️ **Donanım kataloğu:** G/Ç ve bellek bilgileriyle S7-200, S7-1200, S7-1500, ET 200SP, S7-300 ve S7-400 CPU'ları
 - 🪜 **Ladder editörü:** NO / NC / NOT / P / N kontaklar, çıkış, set ve reset bobinleri; sağına veya soluna bırakınca seri, altına bırakınca paralel kol
-- 🧪 **Sanal PLC'de deneme:** PLCloudSim kendi penceresinde açılır; RUN/STOP, giriş anahtarları ve çıkış LED'leri
+- 🧪 **Sanal PLC'de deneme:** PLCloudSim kendi penceresinde açılır; RUN/STOP, giriş anahtarları ve çıkış LED'leri (masaüstünde: PLCloud'un sizin için açtığı PLCloudSim uygulaması)
 - 🖥️ Windows, macOS ve Linux için **masaüstü uygulaması**
 - 🌍 Türkçe ve İngilizce
 
@@ -91,6 +92,7 @@ PLCloud bir **Renstek** ürünüdür; tasarımı ve geliştirmesi yalnızca Rens
 - [x] 🗂️ Donanım kataloğu
 - [x] 🪜 Ladder: sürükle-bırak kontak ve bobinler, seri ve paralel kollar
 - [x] 🧪 PLCloudSim penceresi: yükleme, RUN/STOP, girişler ve çıkışlar
+- [x] 🖥️ Masaüstü: PLCloud yüklü PLCloudSim uygulamasını açar ve ona bağlanır
 - [x] 🖥️ Masaüstü uygulaması (beta)
 - [x] ⏱️ Zamanlayıcılar: S7-200 (TON, TONR, TOF), S5 zamanlayıcılar (S7-300/400), IEC zamanlayıcılar (TP, TON, TOF, TONR)
 - [x] 🔢 Sayıcılar (CTU, CTD, CTUD)

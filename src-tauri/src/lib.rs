@@ -1,40 +1,18 @@
-//! PLCloud desktop app: the PLCloud web UI in a native window, with
-//! PLCloudSim built in and native file dialogs.
+//! PLCloud desktop app: the PLCloud web UI in a native window, with native
+//! file dialogs. Programs are tested in the PLCloudSim desktop app, which
+//! PLCloud starts and connects to (see simapp.rs).
 
 mod files;
-mod sim;
-
-use std::sync::Arc;
-
-use tauri::{Emitter, Manager, State};
-
-/// Sends one JSON-RPC message to the built-in simulator and returns the
-/// response (`null` for notifications).
-#[tauri::command]
-fn sim_send(
-    app: tauri::AppHandle,
-    sim: State<'_, Arc<sim::Simulator>>,
-    message: String,
-) -> Option<String> {
-    let (response, notifications) = sim.handle(&message);
-    for n in notifications {
-        let _ = app.emit(sim::EVENT, n);
-    }
-    response
-}
+mod simapp;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(files::AllowedFiles::default())
-        .setup(|app| {
-            let simulator = Arc::new(sim::Simulator::new());
-            app.manage(simulator.clone());
-            sim::spawn_scan_loop(app.handle().clone(), simulator);
-            Ok(())
-        })
         .invoke_handler(tauri::generate_handler![
-            sim_send,
+            simapp::sim_app_installed,
+            simapp::sim_app_launch,
+            simapp::open_url,
             files::open_program,
             files::save_program
         ])

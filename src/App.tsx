@@ -19,7 +19,11 @@ import {
   connectWebSocket,
   connectWindow,
   openSimWindow,
-  startInApp,
+  connectSimApp,
+  launchSimApp,
+  simAppInstalled,
+  openInBrowser,
+  SIM_DOWNLOAD_URL,
 } from "./sim/transports";
 import { IN_APP, openProgramFile, saveProgramFile } from "./platform";
 import type { PlcState, TagValue } from "./sim/types";
@@ -35,7 +39,6 @@ import { famOf } from "./project/instructions";
 import { TagTable } from "./shell/TagTable";
 import { constant } from "./ladder/power";
 import { useProject } from "./project/useProject";
-import { Simulator } from "./project/Simulator";
 import { LadEditor, type Instruction } from "./lad/LadEditor";
 import { InstructionList } from "./lad/InstructionList";
 
@@ -141,7 +144,13 @@ export function App() {
   const [insert, setInsert] = useState<{ item: Instruction; seq: number }>();
   const [diagnosed, setDiagnosed] = useState<ProjectProblem[]>([]);
   const target: Target = IN_APP ? "app" : "window";
-  const [showSim, setShowSim] = useState(true);
+  /** The desktop app found no PLCloudSim to start. */
+  const [simMissing, setSimMissing] = useState(false);
+  /** Whether the PLCloudSim desktop app is installed (null: not known yet). */
+  const [simInstalled, setSimInstalled] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (IN_APP) void simAppInstalled().then(setSimInstalled, () => setSimInstalled(null));
+  }, [simMissing]);
   const [doc, setDoc] = useState<DocState>({ file: null, saved: null });
   const [connection, setConnection] = useState<Connection>("disconnected");
   const [server, setServer] = useState("");
@@ -200,6 +209,35 @@ export function App() {
     setValues(current);
   }, []);
 
+  /**
+   * The PLCloudSim desktop app: connects if it is running, else starts it and
+   * waits for it. `null` when it isn't installed (the dialog says so).
+   */
+  const reachSimApp = useCallback(async (): Promise<WindowTransport | null> => {
+    try {
+      return await connectSimApp(undefined, 1500);
+    } catch {
+      // Not running yet.
+    }
+    const launched = await launchSimApp().catch(() => false);
+    if (!launched) {
+      setSimMissing(true);
+      addLog(strings.current.simAppMissing, "error");
+      return null;
+    }
+    addLog(strings.current.simAppStarting);
+    const until = Date.now() + 30000;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 800));
+      try {
+        return await connectSimApp(undefined, 1500);
+      } catch {
+        // Still starting.
+      }
+    }
+    throw new Error(strings.current.simAppNoAnswer);
+  }, [addLog]);
+
   const connect = useCallback(async (): Promise<PlcSim | null> => {
     const attempt = ++generation.current;
     sim.current?.close();
@@ -216,7 +254,15 @@ export function App() {
         simWindow.current = transport;
       } else {
         simWindow.current = null;
-        transport = target === "app" ? await startInApp() : await connectWebSocket(DEFAULT_URL);
+        if (target === "app") {
+          const app = await reachSimApp();
+          if (!app) {
+            if (attempt === generation.current) setConnection("disconnected");
+            return null;
+          }
+          transport = app;
+          simWindow.current = app;
+        } else transport = await connectWebSocket(DEFAULT_URL);
       }
       if (attempt !== generation.current) {
         transport.close();
@@ -256,12 +302,10 @@ export function App() {
       else addLog(message, "error");
       return null;
     }
-  }, [addLog, refresh, target]);
+  }, [addLog, refresh, target, reachSimApp]);
 
-  // The built-in simulator of the desktop app starts right away; the
-  // PLCloudSim window opens on the first download (it needs a click).
+  // PLCloudSim (its window, or the desktop app) opens on the first download.
   useEffect(() => {
-    if (target === "app") void connect();
     return () => {
       generation.current++;
       sim.current?.close();
@@ -591,6 +635,16 @@ export function App() {
         project={project}
         version={VERSION}
         docsUrl={DOCS_URL}
+        simApp={
+          IN_APP
+            ? {
+                installed: simInstalled,
+                version: /PLCloudSim app ([\d.]+)/.exec(server)?.[1] ?? "",
+                onOpen: () => void launchSimApp(),
+                onDownload: () => void openInBrowser(SIM_DOWNLOAD_URL).catch((e: unknown) => addLog(String(e), "error")),
+              }
+            : undefined
+        }
         onProjectView={(open) => {
           if (open === "main" || open === "device") openEditor(open);
           setPortal(false);
@@ -614,8 +668,7 @@ export function App() {
       />
     );
 
-  const panelShown = target === "app" && showSim;
-  const columns = `22px ${treeOpen ? `${layout.tree}px 5px ` : ""}minmax(0, 1fr) ${panelShown ? "auto " : ""}5px ${layout.cards}px 26px`;
+  const columns = `22px ${treeOpen ? `${layout.tree}px 5px ` : ""}minmax(0, 1fr) 5px ${layout.cards}px 26px`;
   const lastLog = log[log.length - 1];
   const editorName = (id: EditorId) => (id === "main" ? "Main [OB1]" : id === "tags" ? t.plcTags : `PLC_1 [${theCpu.name}]`);
 
@@ -631,6 +684,14 @@ export function App() {
     ],
     [
       { icon: ToolIcon.download, title: `${t.downloadDevice} (${shortcut("L")})`, className: "mb-download", action: () => void download() },
+      {
+        icon: ToolIcon.simulation,
+        title: t.startSimulation,
+        action: () => {
+          if (connected) simWindow.current?.focus();
+          else void connect();
+        },
+      },
       { icon: ToolIcon.online, title: t.goOnline, label: t.goOnline, disabled: connected, action: () => void connect() },
       { icon: ToolIcon.offline, title: t.goOffline, label: t.goOffline, disabled: !connected, action: goOffline },
     ],
@@ -877,7 +938,7 @@ export function App() {
                 <table className="pv-props">
                   <tbody>
                     {prop(t.device, `PLC_1 [${theCpu.name}]`)}
-                    {prop(t.connection, `${target === "app" ? t.simBuiltIn : t.simWindow} · ${connected ? t.connected : t.notConnectedShort}`)}
+                    {prop(t.connection, `${target === "app" ? t.simApp : t.simWindow} · ${connected ? t.connected : t.notConnectedShort}`)}
                     {connected && prop(t.onlineStatus, server)}
                     {prop(t.operatingMode, connected ? plcState : "–")}
                     {prop(t.programLoaded, t.yesNo(connected && loaded))}
@@ -889,25 +950,32 @@ export function App() {
           </section>
         </div>
 
-        {panelShown && (
-          <Simulator
-            s={s}
-            cpu={theCpu}
-            symbols={[]}
-            values={shown}
-            connected={connected}
-            loaded={loaded}
-            state={plcState}
-            fault={fault}
-            forced={() => false}
-            onWrite={(address, value) => {
-              const name = writableName(compiled, address);
-              if (name) void run((plc) => plc.write({ [name]: value }));
-            }}
-            onRun={() => void start()}
-            onStop={() => void stop()}
-            onClose={() => setShowSim(false)}
-          />
+        {simMissing && (
+          <div className="dialog-backdrop" role="presentation" onClick={() => setSimMissing(false)}>
+            <div className="dialog sim-missing" role="dialog" aria-modal="true" aria-labelledby="sim-missing-title" onClick={(e) => e.stopPropagation()}>
+              <div className="dialog-title" id="sim-missing-title">
+                {t.simMissingTitle}
+              </div>
+              <p className="dialog-body">{t.simMissingText}</p>
+              <div className="dialog-buttons">
+                <button
+                  className="primary"
+                  onClick={() => void openInBrowser(SIM_DOWNLOAD_URL).catch((e: unknown) => addLog(String(e), "error"))}
+                >
+                  ⬇ {t.simDownload}
+                </button>
+                <button
+                  onClick={() => {
+                    setSimMissing(false);
+                    void download();
+                  }}
+                >
+                  {t.simRetry}
+                </button>
+                <button onClick={() => setSimMissing(false)}>{t.close}</button>
+              </div>
+            </div>
+          </div>
         )}
         <Splitter direction="vertical" label={s.resizePanel} onResize={(d, done) => resize("cards", d, done)} />
 

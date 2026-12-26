@@ -90,28 +90,26 @@ jobs:
             ⚠️ **Beta — PLCloud by Renstek.**
 
             New in this version:
-            - 🛠️ Rung rules: nothing can be placed after a coil (or after END, RET, WDR and the S7-200's TON/CTU boxes); more outputs go one below the other, in parallel. Double-clicking a coil adds it below the last output. Existing projects show an error where something follows a coil.
+            - 🧪 PLCloudSim is now a desktop app of its own, and PLCloud no longer has a simulator built in. Press *Start simulation* or *Download*: PLCloud opens the installed PLCloudSim app and connects to it on this computer. If it isn't installed, PLCloud says so and links to the download (<https://github.com/tunagirit/plcloudsim/releases/latest>, v0.3.0 or newer).
+            - 📋 *Installed software* on the start page shows whether PLCloudSim is installed, with buttons to open or download it.
+            - 🖱️ Fixed: drag and drop of instructions works in the desktop app.
 
-            Since v0.0.4:
-            - 📂 All "Basic instructions" folders: general, bit logic, timers, counters, comparators, math, move, conversion, program control, word logic, shift and rotate
-            - 🧩 Different instruction sets per CPU family: S7-200 (TON/T37, CTU/C0, V memory), S7-300/400 (S5 timers S_ODT, S_PEXT …, jumps), S7-1200/1500 (IEC timers and counters with instances, MIN/MAX/LIMIT, SCALE_X/NORM_X, SEL/MUX …); instructions a CPU lacks are greyed out
-            - 🏷️ S7-300 and newer: PLC tag table; addresses typed into the program become tags ("Tag_1" / %I0.0)
-            - ↪️ Jumps and labels (JMP, JMPN, LABEL), -(P)-, -(N)-, -(/)-, SET_BF / RESET_BF
-            - 👓 Monitoring shows boxes and live values (ET, CV, compare inputs)
+            Since v0.3.0:
+            - 🛠️ Rung rules: nothing can be placed after a coil (or after END, RET, WDR and the S7-200's TON/CTU boxes); more outputs go one below the other.
+            - 📂 All "Basic instructions" folders, different instruction sets per CPU family, PLC tag table, jumps and labels, monitoring of boxes.
 
             Also included: menu bar in a flat, modern style; monitoring of the ladder power flow; modifying values with a right-click (Ctrl+F2 / Ctrl+F3).
 
             ⚠️ **Beta — Renstek ürünü PLCloud.**
 
             Bu sürümde yeni:
-            - 🛠️ Rung kuralları: bobinin (ve END, RET, WDR ile S7-200'ün TON/CTU kutularının) arkasına hiçbir şey konamaz; diğer çıkışlar alt alta, paralel eklenir. Bobine çift tıklayınca son çıkışın altına eklenir. Eski projelerde bobinden sonra gelen eleman hata olarak gösterilir.
+            - 🧪 PLCloudSim artık ayrı bir masaüstü uygulaması; PLCloud'un içinde simülatör yok. *Simülasyonu başlat*'a ya da *Cihaza yükle*'ye basın: PLCloud yüklü PLCloudSim uygulamasını açar ve bu bilgisayarda ona bağlanır. Yüklü değilse PLCloud bunu söyler ve indirme sayfasını gösterir (<https://github.com/tunagirit/plcloudsim/releases/latest>, v0.3.0 veya üstü).
+            - 📋 Başlangıç sayfasındaki *Yüklü yazılımlar*, PLCloudSim'in yüklü olup olmadığını gösterir; açma ya da indirme düğmesiyle.
+            - 🖱️ Düzeltildi: masaüstü uygulamasında komutları sürükle-bırak çalışıyor.
 
-            v0.0.4'ten beri:
-            - 📂 Tüm "Temel komutlar" klasörleri: genel, bit mantığı, zamanlayıcılar, sayıcılar, karşılaştırma, matematik, taşıma, dönüştürme, program kontrol, kelime mantığı, kaydırma ve döndürme
-            - 🧩 CPU ailesine göre farklı komut setleri: S7-200 (TON/T37, CTU/C0, V bellek), S7-300/400 (S5 zamanlayıcılar S_ODT, S_PEXT …, atlamalar), S7-1200/1500 (instance'lı IEC zamanlayıcı ve sayıcılar, MIN/MAX/LIMIT, SCALE_X/NORM_X, SEL/MUX …); CPU'da olmayan komutlar soluk görünür
-            - 🏷️ S7-300 ve üstü: PLC değişken tablosu; programa yazılan adresler değişken olur ("Tag_1" / %I0.0)
-            - ↪️ Atlama ve etiketler (JMP, JMPN, LABEL), -(P)-, -(N)-, -(/)-, SET_BF / RESET_BF
-            - 👓 Gözlemleme kutuları ve canlı değerleri gösterir (ET, CV, karşılaştırma girişleri)
+            v0.3.0'dan beri:
+            - 🛠️ Rung kuralları: bobinin (ve END, RET, WDR ile S7-200'ün TON/CTU kutularının) arkasına bir şey konamaz; diğer çıkışlar alt alta eklenir.
+            - 📂 Tüm "Temel komutlar" klasörleri, CPU ailesine göre farklı komut setleri, PLC değişken tablosu, atlama ve etiketler, kutuların gözlemlenmesi.
 
             Ayrıca: düz, modern menü çubuğu; ladder akımını gözlemleme; sağ tıkla değer değiştirme (Ctrl+F2 / Ctrl+F3).
 

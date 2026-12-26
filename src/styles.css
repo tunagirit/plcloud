@@ -4264,3 +4264,20 @@ button.primary:hover:not(:disabled) {
 .pv-tree-row {
   user-select: none;
 }
+
+/* ─── PLCloudSim desktop app ─────────────────────────────────────────────── */
+
+.dialog.sim-missing {
+  width: min(480px, 100%);
+}
+
+.dialog.sim-missing .dialog-body {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.rp-inline {
+  margin-left: 6px;
+  padding: 1px 8px;
+  font-size: 12px;
+}

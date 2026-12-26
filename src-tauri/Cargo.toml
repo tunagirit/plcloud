@@ -1,7 +1,7 @@
 [package]
 name = "plcloud"
 description = "PLCloud desktop app"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.92"
 license = "AGPL-3.0-only"
@@ -20,9 +20,6 @@ tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Pinned to a commit; update with `cargo update -p plcloudsim-protocol` after
-# changing `rev`.
-plcloudsim-protocol = { git = "https://github.com/tunagirit/plcloudsim", rev = "3db9bcc21a2202c6945118cb9ee3409a05c7bc5e" }
 
 [profile.release]
 lto = true

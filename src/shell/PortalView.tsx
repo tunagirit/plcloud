@@ -31,6 +31,11 @@ export interface PortalViewProps {
   examples: ExampleProject[];
   onExample(index: number): void;
   onCpu(cpu: string): void;
+  /**
+   * The PLCloudSim desktop app (desktop app only): installed or not, its
+   * version once connected, and buttons to open or download it.
+   */
+  simApp?: { installed: boolean | null; version: string; onOpen(): void; onDownload(): void };
 }
 
 /** The actions of each portal, in groups with space between them. */
@@ -244,11 +249,32 @@ export function PortalView(p: PortalViewProps) {
                     <td>V{p.version} (beta)</td>
                     <td>{t.plcloudText}</td>
                   </tr>
-                  <tr>
-                    <td>Renstek PLCloudSim</td>
-                    <td>V{p.version} (beta)</td>
-                    <td>{t.plcloudSimText}</td>
-                  </tr>
+                  {p.simApp ? (
+                    <tr className={p.simApp.installed === false ? "muted" : undefined}>
+                      <td>Renstek PLCloudSim</td>
+                      <td>{p.simApp.version ? `V${p.simApp.version} (beta)` : p.simApp.installed === false ? t.notInstalled : "–"}</td>
+                      <td>
+                        {p.simApp.installed === false ? t.plcloudSimMissing : t.plcloudSimAppText}{" "}
+                        {p.simApp.installed === false ? (
+                          <button className="rp-inline" onClick={p.simApp.onDownload}>
+                            ⬇ {t.simDownload}
+                          </button>
+                        ) : (
+                          p.simApp.installed && (
+                            <button className="rp-inline" onClick={p.simApp.onOpen}>
+                              {t.simOpen}
+                            </button>
+                          )
+                        )}
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <td>Renstek PLCloudSim</td>
+                      <td>–</td>
+                      <td>{t.plcloudSimText}</td>
+                    </tr>
+                  )}
                   <tr className="muted">
                     <td>Renstek PLCloudHMI</td>
                     <td>–</td>

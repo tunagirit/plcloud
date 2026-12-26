@@ -104,6 +104,14 @@ export const ToolIcon = {
       <path d="M7.5 9.2q.5-.7 1 0" fill="none" stroke="#1a73e8" strokeWidth={1.2} />
     </>,
   ),
+  simulation: ico(
+    <>
+      <rect x={1.5} y={1.5} width={13} height={10} rx={1} fill="#fff3e6" stroke="#f07d19" />
+      <path d="M4 5h3M4 8h5" stroke="#f07d19" strokeWidth={1.4} />
+      <circle cx={11.5} cy={6.5} r={1.6} fill="#2c8a4b" />
+      <path d="M5 14.5h6M8 11.5v3" stroke="#59657a" strokeWidth={1.4} />
+    </>,
+  ),
   stop: ico(
     <>
       <rect x={1.5} y={2.5} width={13} height={11} rx={1} fill="#fdecec" stroke="#c0392b" />

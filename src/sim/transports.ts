@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import type { Transport } from "./rpc";
 import { loadSim } from "./wasm";
 
@@ -76,33 +75,94 @@ export async function startInBrowser(cycleMs = 10): Promise<Transport> {
   return transport;
 }
 
-/** Uses the PLCloudSim that is built into the desktop app (native speed, no network). */
-export async function startInApp(): Promise<Transport> {
-  let closed = false;
-  const transport: Transport = {
-    send: (text) => {
-      if (closed) throw new Error("closed");
-      invoke<string | null>("sim_send", { message: text }).then(
-        (response) => {
-          if (response !== null && !closed) transport.onMessage?.(response);
-        },
-        (error: unknown) => console.error("sim_send failed", error),
-      );
-    },
-    onMessage: null,
-    onClose: null,
-    close: () => {
-      if (closed) return;
-      closed = true;
-      unlisten();
-      transport.onClose?.("closed");
-    },
-  };
-  const unlisten = await listen<string>("sim-message", (event) => {
-    if (!closed) transport.onMessage?.(event.payload);
+/** Where the PLCloudSim desktop app listens on this computer. */
+export const SIM_APP_URL = "ws://127.0.0.1:7462/bridge";
+
+/**
+ * Connects to the PLCloudSim desktop app on this computer. The messages are
+ * those of the window bridge (plcloudsim/docs/app.md), one per WebSocket
+ * frame. Fails quickly when the app isn't running.
+ */
+export function connectSimApp(url = SIM_APP_URL, timeoutMs = 4000): Promise<WindowTransport> {
+  return new Promise((resolve, reject) => {
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      reject(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
+    let accepted = false;
+    let done = false;
+    const post = (message: object) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+    };
+    const timer = setTimeout(() => {
+      if (accepted) return;
+      done = true;
+      ws.close();
+      reject(new Error("PLCloudSim did not answer"));
+    }, timeoutMs);
+    const transport: WindowTransport = {
+      send: (text) => post({ plcloudsim: "rpc", text }),
+      onMessage: null,
+      onClose: null,
+      close: () => {
+        post({ plcloudsim: "disconnect" });
+        ws.close();
+      },
+      panel: (panel) => post({ plcloudsim: "panel", panel }),
+      focus: () => post({ plcloudsim: "focus" }),
+    };
+    ws.onopen = () => post({ plcloudsim: "connect", client: "PLCloud" });
+    ws.onmessage = (event) => {
+      if (typeof event.data !== "string") return;
+      let data: { plcloudsim?: string; text?: unknown; reason?: unknown };
+      try {
+        data = JSON.parse(event.data) as typeof data;
+      } catch {
+        return;
+      }
+      if (data.plcloudsim === "accepted" && !accepted) {
+        accepted = true;
+        clearTimeout(timer);
+        resolve(transport);
+      } else if (data.plcloudsim === "rpc" && accepted && typeof data.text === "string") transport.onMessage?.(data.text);
+      else if (data.plcloudsim === "closed") {
+        done = true;
+        ws.close();
+        if (accepted) transport.onClose?.(typeof data.reason === "string" ? data.reason : "PLCloudSim closed the connection");
+      }
+    };
+    ws.onclose = () => {
+      clearTimeout(timer);
+      if (!accepted) {
+        if (!done) reject(new Error("PLCloudSim is not running"));
+        return;
+      }
+      if (!done) transport.onClose?.("PLCloudSim was closed");
+      done = true;
+    };
   });
-  return transport;
 }
+
+/** Asks the desktop app to start PLCloudSim: false if it isn't installed. */
+export async function launchSimApp(): Promise<boolean> {
+  return invoke<boolean>("sim_app_launch");
+}
+
+/** Whether the PLCloudSim desktop app is installed (desktop app). */
+export async function simAppInstalled(): Promise<boolean> {
+  return invoke<boolean>("sim_app_installed");
+}
+
+/** Opens a web page in the browser (desktop app). */
+export async function openInBrowser(url: string): Promise<void> {
+  await invoke("open_url", { url });
+}
+
+/** Where PLCloudSim can be downloaded. */
+export const SIM_DOWNLOAD_URL = "https://github.com/tunagirit/plcloudsim/releases/latest";
 
 /** Where the PLCloudSim app is (a separate web app with its own window). */
 export const PLCLOUDSIM_URL: string =
